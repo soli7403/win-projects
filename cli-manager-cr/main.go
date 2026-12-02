@@ -78,6 +78,11 @@ func main() {
 	if errDir != nil {
 		log.Fatalf("cannot open data folder: %v", errDir)
 	}
+	// 같은 데이터 폴더의 앱이 이미 떠 있으면 그 창을 앞으로 가져오게 알리고 끝낸다 — 데이터를 열기 전에 (D174, KI-014).
+	szLockId := instanceLockId(szDataDir)
+	if handOffToRunning(szLockId) {
+		return
+	}
 	emitter := &Emitter{}
 	pService, errService := app.NewService(szDataDir, emitter)
 	if errService != nil {
@@ -103,7 +108,8 @@ func main() {
 		AssetServer: &assetserver.Options{
 			Assets: gfsAssets,
 		},
-		Bind: []any{pApp},
+		Bind:               []any{pApp},
+		SingleInstanceLock: singleInstanceLock(szLockId, winHost),
 		OnStartup: func(ctxApp context.Context) {
 			emitter.setContext(ctxApp)
 			winHost.setContext(ctxApp)

@@ -19,6 +19,8 @@ The first launch has four steps.
 
 > If this PC used PuTTY, SecureCRT or Xshell, DariTerm offers to import the saved sessions (→ Import).
 
+Only one DariTerm runs at a time. Starting it again while it is open brings the open window to the front instead of starting a second copy — two copies editing the same server list and vault at once would erase each other's changes. Use tabs and split panes for more views.
+
 ## A tour of the window {#screen}
 
 - **Top-left icons**: show/hide the server list, Macros & snippets, type into all panes, Settings, **Help** (this window).
