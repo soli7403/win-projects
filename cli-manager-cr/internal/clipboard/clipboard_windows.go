@@ -8,8 +8,10 @@ import (
 	"encoding/base64"
 	"os"
 	"os/exec"
+	"runtime"
 	"strings"
 	"syscall"
+	"time"
 	"unicode/utf16"
 	"unsafe"
 
@@ -45,14 +47,31 @@ var (
 // ErrNoImage 는 클립보드에 이미지가 없을 때의 오류다.
 var ErrNoImage = i18n.NewError("be.clip.noImage")
 
-// openClip 은 클립보드를 열고 닫는 함수를 돌려준다. 열지 못하면 오류.
+// 클립보드 열기 재시도 (KI-013). 클립보드 기록을 읽는 프로그램(이 PC 에서는 KakaoTalk)이 내용이 바뀔 때마다
+// 클립보드를 잠깐 연다 — 쓰기 직후 다시 열면 열 번에 여섯 번꼴로 막혔고, 막힌 시간은 보통 0.5ms·가장 길게 19ms 였다.
+const (
+	g_cdurOpenRetry   = 5 * time.Millisecond
+	g_cdurOpenTimeout = 500 * time.Millisecond
+)
+
+// openClip 은 클립보드를 열고 닫는 함수를 돌려준다. 다른 프로그램이 열고 있으면 g_cdurOpenTimeout 까지 기다리고, 그래도 못 열면 오류.
+// 열린 클립보드는 연 스레드에 묶이므로(다른 스레드의 CloseClipboard 는 실패한다) 닫을 때까지 고루틴을 OS 스레드에 고정한다.
 func openClip() (func(), error) {
-	for iTry := 0; iTry < 10; iTry++ {
-		r, _, _ := g_procOpenClipboard.Call(0)
-		if r != 0 {
-			return func() { g_procCloseClipboard.Call() }, nil
+	runtime.LockOSThread()
+	tDeadline := time.Now().Add(g_cdurOpenTimeout)
+	for {
+		if r, _, _ := g_procOpenClipboard.Call(0); r != 0 {
+			return func() {
+				g_procCloseClipboard.Call()
+				runtime.UnlockOSThread()
+			}, nil
 		}
+		if time.Now().After(tDeadline) {
+			break
+		}
+		time.Sleep(g_cdurOpenRetry)
 	}
+	runtime.UnlockOSThread()
 	return nil, i18n.NewError("be.clip.open")
 }
 

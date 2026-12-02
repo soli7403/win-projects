@@ -6,22 +6,25 @@
 
 ## ✅ ACTIVE
 
-### KI-013: 클립보드 시험이 `go test -race ./...` 전체 실행에서 가끔 실패함
-- **Status**: active
-- **Severity**: low (시험만, 앱 동작과 무관)
-- **Module**: internal/clipboard (clipboard_windows_test.go)
-- **Trigger areas**: `go test ./...`·`make test` 전체 실행, 클립보드 코드를 고칠 때
-- **증상**: `TestClipboardInfoIsFastForText` 가 가끔 `텍스트 판정이어야 함: {M_szType:empty …}` 로 실패. 그 패키지만 다시 돌리면 통과한다(2026-11-27, 3번 연속 통과).
-- **원인(추정)**: 시험이 실제 Windows 클립보드를 쓴다. 전체 실행은 패키지를 동시에 돌리므로 다른 시험이나 PC 의 다른 프로그램이 같은 순간 클립보드를 바꾸면 흔들린다.
-- **대처**: 실패하면 `go test -race ./internal/clipboard/` 로 다시 돌려 확인한다. 고치려면 클립보드 시험만 따로(`-p 1` 또는 별도 단계) 돌리게 하거나, 쓰기 직후 읽기를 몇 번 재시도하게 한다.
-- **History**:
-  - 2026-11-27: 다른 작업 폴더의 계획서들(2026-11-27-7·-10·-14)이 "clipboard KI-013 재실행 통과"로 적어 둔 것을 이 저장소에서도 재현해 등록
+(없음)
 
 ## ⏸️ DISMISSED
 
 (없음)
 
 ## ✔️ RESOLVED
+
+### KI-013: 클립보드 시험이 `go test -race ./...` 전체 실행에서 가끔 실패함
+- **Status**: resolved
+- **Severity**: low (시험이 흔들림 — 조사해 보니 앱의 붙여넣기도 복사 직후 가끔 빈 결과가 날 수 있었다)
+- **Module**: internal/clipboard (clipboard_windows.go `openClip`, clipboard_windows_test.go)
+- **Trigger areas**: `go test ./...`·`make test` 전체 실행, 클립보드 코드를 고칠 때
+- **증상**: `TestClipboardInfoIsFastForText` 가 가끔 `텍스트 판정이어야 함: {M_szType:empty …}` 로 실패. 그 패키지만 다시 돌리면 통과한다(2026-11-27, 3번 연속 통과).
+- **원인(확인)**: 클립보드 기록을 읽는 다른 프로그램(이 PC 에서는 KakaoTalk)이 내용이 바뀔 때마다 클립보드를 잠깐 연다(쓰기 직후 다시 열기가 300번 중 186번 막힘, 보통 0.5ms·가장 길게 19ms). `openClip` 은 쉬지 않고 10번만 다시 시도해 몇 µs 만에 포기했고, `GetInfo` 는 읽기 실패를 empty 로 판정했다. 이 저장소의 다른 시험은 클립보드를 쓰지 않는다(전체 실행과는 무관 — 패키지 하나만 100번 돌려도 6번 실패).
+- **대처**: (D175 로 해결) 클립보드를 0.5초 넘게 잡고 있는 프로그램이 있으면 여전히 실패한다 — 그때는 그 프로그램을 찾아 본다(`GetOpenClipboardWindow` → 프로세스).
+- **History**:
+  - 2026-11-27: 다른 작업 폴더의 계획서들(2026-11-27-7·-10·-14)이 "clipboard KI-013 재실행 통과"로 적어 둔 것을 이 저장소에서도 재현해 등록
+  - 2026-12-02: resolved — D175 `openClip` 이 5ms 간격으로 최대 0.5초 다시 시도하고, 닫을 때까지 OS 스레드에 고정. 시험 2개 추가(다른 스레드가 클립보드를 잡은 상황). 고친 뒤 패키지 100번·경쟁 프로세스와 40번·`go test ./...` 3번 통과. 계획서 docs/import-plans/2026-12-02-4-ki013-clipboard-open-retry.md
 
 ### KI-014: 같은 데이터 폴더로 DariTerm 을 두 개 띄우면 저장이 서로 지워짐
 - **Status**: resolved
