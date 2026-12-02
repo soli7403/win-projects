@@ -24,7 +24,7 @@ describe('본문 (D155)', () => {
     expect(byId(kt, 'triggers').haystack).toContain('windows 알림');
     expect(byId(kt, 'import').haystack).toContain('proxyjump');
     expect(byId(kt, 'vault').haystack).toContain('화면 보호기');
-    expect(byId(et, 'vault').haystack).toContain('screen saver');
+    expect(byId(et, 'vault').haystack).toContain('screensaver'); // 원본 영어 본문은 붙여 쓴다(2026-12-02)
   });
 
   it('설정 구역마다 연결된 도움말 항목이 있다', () => {
@@ -75,5 +75,39 @@ describe('검색 (D155)', () => {
     expect(markParts('a %h b', ['%h'])).toEqual([['a ', false], ['%h', true], [' b', false]]);
     expect(markParts('x (y) z', ['(y)'])).toEqual([['x ', false], ['(y)', true], [' z', false]]);
     expect(markParts('abc', [])).toEqual([['abc', false]]);
+  });
+});
+
+// 2026-12-02 (계획서 2026-12-02-1): 본문은 원래 쓴 글(소제목·예시 포함)에 1.2.0 주제 2개를 끼운 것이다.
+// 다시 짧은 글로 바뀌거나 새 주제가 빠지지 않게 지킨다.
+describe('원본 본문과 1.2.0 주제', () => {
+  const ids = kt.map((x) => x.id);
+  const headings = (list: HelpTopic[], id: string) =>
+    byId(list, id).blocks.filter((b): b is Extract<HelpBlock, { kind: 'h' }> => b.kind === 'h').map((b) => b.text);
+
+  it('항목은 30개이고, ssh-keys 는 agent 다음·serial-tools 는 serial 다음이다', () => {
+    expect(kt).toHaveLength(30);
+    expect(ids[ids.indexOf('agent') + 1]).toBe('ssh-keys');
+    expect(ids[ids.indexOf('serial') + 1]).toBe('serial-tools');
+  });
+
+  it('원본의 소제목이 있다 (명령 모음 > 변수, 매크로 > 단축키)', () => {
+    expect(headings(kt, 'snippets')).toContain('변수');
+    expect(headings(kt, 'macros')).toContain('단축키');
+    expect(headings(et, 'snippets')).toContain('Variables');
+    expect(headings(et, 'macros')).toContain('Shortcuts');
+  });
+
+  it('1.2.0 주제의 내용 (D162~D164)', () => {
+    expect(byId(kt, 'ssh-keys').haystack).toContain('authorized_keys');
+    expect(byId(kt, 'serial-tools').haystack).toContain('xmodem');
+    expect(byId(et, 'ssh-keys').haystack).toContain('authorized_keys');
+    expect(byId(et, 'serial-tools').haystack).toContain('xmodem');
+  });
+
+  it('프록시 명령 예시(cloudflared)를 검색하면 미리 보기에 그 낱말이 보인다', () => {
+    const hit = searchHelp(kt, 'cloudflared')[0];
+    expect(hit.topic.id).toBe('proxy');
+    expect(hit.snippet.toLowerCase()).toContain('cloudflared');
   });
 });

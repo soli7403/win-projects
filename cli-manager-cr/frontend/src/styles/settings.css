@@ -92,11 +92,12 @@
 .help-item-snip { font-weight: 400; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .help-main { flex: 1; min-width: 0; min-height: 0; overflow: auto; padding: 14px 20px 18px; display: flex; flex-direction: column; gap: 10px; }
 .help-body { font-size: 13px; line-height: 1.65; }
-.help-body h2 { font-size: 17px; margin: 0 0 12px; }
-.help-body h3 { font-size: 14px; margin: 16px 0 8px; }
+.help-body h3 { font-size: 17px; margin: 0 0 12px; }
+.help-body h4 { font-size: 14px; margin: 16px 0 8px; }
 .help-body p { margin: 0 0 10px; }
 .help-body ul, .help-body ol { margin: 0 0 10px; padding-left: 22px; }
 .help-body li { margin: 2px 0; }
+.help-body li > ul { margin: 2px 0 4px; }
 .help-body code { font-family: var(--mono, ui-monospace, monospace); font-size: 12px; padding: 1px 5px; border-radius: 4px; background: var(--hover); }
 .help-body pre { margin: 0 0 10px; padding: 10px 12px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg); font-size: 12px; white-space: pre-wrap; word-break: break-all; }
 .help-body .notice { margin: 0 0 10px; }

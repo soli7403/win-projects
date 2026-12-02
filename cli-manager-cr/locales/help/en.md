@@ -1,124 +1,137 @@
 <!--
 DariTerm help (the [Help] window next to Settings, D155). To change the text, edit only this file and ko.md.
-Format: one "## Title {#id}" is one topic. The id must be the same in every language (used by the Settings help links).
-Available formatting: ### subheading, paragraph, "- " list, "1. " numbered list, table (| a | b |), "> " note, **bold**, `code`, ``` code block.
+Format: each "## Title {#id}" is one topic. The id must be the same in every language (Settings links to topics by id).
+Allowed markup: ### subheading, paragraphs, "- " lists, "1. " numbered lists, tables (| a | b |), "> " notes, **bold**, `code`, ``` code blocks.
 A "Q: question" line and the answer lines right below it (up to a blank line) make one question card (FAQ).
 A "![caption](file.png)" line is a picture: locales/help/img/<lang>/file (falls back to en → ko; skipped if missing). Retake pictures with `npm run help:capture` in frontend.
 -->
 
 ## First launch {#start}
 
-DariTerm is a terminal for people who work on servers. It runs SSH, Telnet, serial and local terminals in tabs and split panes.
+DariTerm is a terminal app for people who work on servers. It puts SSH, Telnet, serial devices and this PC's terminals (cmd, PowerShell, WSL) in one window with tabs and split panes, and keeps server passwords and keys encrypted on this PC only.
 
-1. **Language** — pick the display language on first launch. You can change it later in Settings > Appearance.
-2. **Usage** — choose personal or business use.
-3. **App lock password** — encrypts saved server passwords and keys. If you forget it, saved passwords cannot be recovered.
-4. **Add a server** — use [Add server] in the sidebar, or import from another program.
+The first launch has four steps.
 
-> All data stays on this PC. Use git sync or backup to share it with other PCs.
+1. **Language** — pick one of 10 languages. You can change it later in Settings > Appearance > Language.
+2. **Usage** — Personal (free, no time limit) or Business (license after a 30-day evaluation).
+3. **Create an app lock password** — at least 8 characters. Server passwords and keys are encrypted with it. It is never sent anywhere.
+4. **Save the recovery code** — the 24-character code is shown **only once**. It is the only way back if you forget the password, so keep it somewhere safe.
 
-## Around the window {#screen}
+> If this PC used PuTTY, SecureCRT or Xshell, DariTerm offers to import the saved sessions (→ Import).
 
-- **Sidebar**: server list (folders, favorites, recent) and search. The icon group at the top left has the server list, macros & snippets, settings and help buttons.
-- **Tab bar**: one tab per connection. A tab can be split into panes.
+## A tour of the window {#screen}
+
+- **Top-left icons**: show/hide the server list, Macros & snippets, type into all panes, Settings, **Help** (this window).
+- **Sidebar**: the server list on top (Favorites, Recent and Servers sections) and Macros & snippets below. Drag the border between them to change the height; drag the sidebar's right edge to change its width.
+- **Tab bar**: open connections. The current tab has a color bar on top (the server color, or blue). Tabs split into several panes show a pane-count badge.
 - **Pane header**: server name and target. If port forwarding is set, a `⇄ N` button appears. The `↑1.2 K ↓34 M` before the buttons on the right is this session's **traffic** (↑ sent = input, ↓ received = output, since the session opened), updated every second. It is hidden when the pane is narrow.
-- **Status bar**: connection state and time of the current pane, usage type, macro recording badge, and "Unlocked" at the right end (click to lock now).
+- **Status bar**: the current pane's connection state and duration, usage type, the macro recording badge, and "Unlocked" at the far right (click to lock now).
 
 ![Main window — server list and macros & snippets in the sidebar](screen.png)
 
 ## Adding servers {#servers}
 
 1. **[Add server]** in the sidebar (or right-click a folder > Add server here).
-2. **General** tab: display name, protocol (SSH, Telnet, serial, local), address and port, folder, color and environment (production, development, ...).
-3. **Authentication** tab (SSH): password, key file, SSH agent, or ask every time.
-   - Passwords and keys are stored encrypted in the vault.
-   - Servers that use the same account can share one "shared account".
-4. **Advanced** tab: jump server, proxy, agent forwarding, keepalive, encoding, command after connect, keep session (tmux).
-5. **Port forwarding** tab (SSH), **Automation** tab (login script and this server's output triggers).
+2. **General** tab: protocol (SSH/Telnet/Serial/Local), display name, address, port, user name, folder, tags, environment, color, notes.
+   - Typing `user@10.0.0.11:22` in the address box splits it into user, address and port.
+   - Setting the **environment** to "Production" draws a red border and asks again before dangerous commands.
+   - A server without its own color/environment **inherits the folder's**.
+3. **Sign-in** tab (SSH): password / key file / SSH agent / ask every time. Choose "Shared account" to use the same account as other servers.
+4. **Advanced** tab: jump server, proxy, agent forwarding, keep session (tmux), command after connecting, encoding, terminal type, keepalive.
+5. **Port forwarding** tab (SSH) and **Automation** tab (login script and this server's output triggers).
 6. **[Save]** or **[Save and connect]**.
 
 ![Server editor > General tab](servers.png)
 
-Drag servers to move them between folders, or select several with Ctrl/Shift to move or delete them together. Click the Favorites and Recent headings to collapse them.
+Drag servers to move them between folders, or select several with Ctrl/Shift to move or delete them together. Click the Favorites/Recent titles to collapse those sections.
 
 ## Connecting {#connect}
 
-- **Double-click** a server to connect in a new tab.
-- **Ctrl+K** (quick connect): type a few letters of the server name and press Enter. Type `user@host:port` to connect to a server you have not saved. Start with `>` for the command list.
+- **Double-click** a server in the sidebar, or right-click > Open new / Open beside / Open below.
+- **Ctrl+K** (Quick connect): type part of a name or IP and press Enter. Unsaved servers connect directly as `user@host:port`.
+- Type `>` in Quick connect for commands: new local terminal, open settings, switch theme, lock the app, start/stop macro recording and more.
 - **Ctrl+Alt+T**: a terminal on this PC.
-- If the connection drops, Settings > Connection "Reconnect when disconnected" retries after 2, 4, 8, 16 and 30 seconds. After it stops, press Enter in that pane to reconnect. The reason for the disconnect is shown in the terminal.
+- When a connection drops, DariTerm reconnects after 2, 4, 8, 16 and 30 seconds if Settings > Connection "Reconnect when disconnected" is on. After it stops, press Enter in the pane to reconnect. The reason for the disconnect is shown as a line in the terminal.
 
 ![Quick connect (Ctrl+K)](connect.png)
 
 ## Login and host keys {#auth}
 
-- A **server you connect to for the first time** shows its key fingerprint. If it matches what the server administrator told you, choose [Trust and connect]. If the key changes later you get a warning — do not connect unless you know why.
-- When asked for a password, turn on [Save] so you are not asked again.
-- Key files can be OpenSSH or PuTTY keys (`.ppk`, versions 2 and 3). Encrypted keys ask for the passphrase once.
-- If the server asks extra questions (OTP and so on), an input box appears each time.
+- For a **server you connect to for the first time**, the key fingerprint is shown. If it matches what the server admin gave you, choose [Trust and connect]. If the key changes later you get a warning — do not connect if you do not know why.
+- When asked for a password, check **"Encrypt and save, log in automatically next time"** to store it in the vault.
+- Key files can be OpenSSH format or PuTTY PPK (v2 and v3). Encrypted keys ask for the passphrase.
+- **SSH agent**: logs in with the keys loaded in the Windows OpenSSH agent or PuTTY's Pageant.
+- While the app is locked, no password or host-key windows are shown. If a reconnect needs something it does not have, it waits until you unlock and then continues.
 
 ## Vault and app lock {#vault}
 
-Server passwords, keys, and jump server and proxy accounts are stored in the **vault**, encrypted with the app lock password.
+Server passwords, keys, and jump-server and proxy accounts are stored in the **vault**, encrypted with the app lock password.
 
 ![Settings > Security — auto-lock and saved accounts](vault.png)
 
-- **Auto-lock**: Settings > Security > Auto-lock (minutes). The app locks after that long without input, when **Windows is locked**, or on sleep. Connections stay open. 0 turns it off.
-- Windows locking is judged by the **lock state of the Windows session**. So the app does not lock while only a screen saver is showing and Windows is not actually locked (a screen saver with "On resume, display logon screen" turned off). The idle time rule still applies.
-- **Unlock with Windows sign-in**: turn it on in Settings > Security to open with your Windows account instead of the password.
-- **Saved accounts**: view, rename or delete saved passwords and keys in Settings > Security.
-- Changing the lock password keeps everything you saved.
+- **Auto-lock**: Settings > Security > Auto-lock (minutes). The app locks after that much idle time, when **Windows is locked**, or on sleep. Connections stay open. 0 turns it off.
+- Windows lock is detected from **the Windows session's lock state**. A screensaver alone (with "On resume, display logon screen" turned off) does not lock the app, because Windows itself is not locked. The idle-time rule still applies.
+- **Unlock with Windows sign-in**: turn it on in Settings > Security to unlock with your Windows account instead of the password.
+- **Saved accounts**: rename or delete them in Settings > Security; you can see which servers use each one. Create password items for login scripts here too.
+- **Forgot the password**: lock screen > "Reset with recovery code".
 
 ## Using the terminal {#terminal}
 
-- **Copy**: selecting with the mouse copies right away (can be turned off in Settings > Input). **Paste**: Ctrl+V or right-click.
-- **Find**: Ctrl+Shift+F. Move up and down through the matches.
-- **Font size**: Ctrl+= / Ctrl+- / Ctrl+0.
-- Pasting an image uploads it to a temporary folder on the server and types its path.
-- On a **production server** (environment "Production"), pasting a dangerous command (`rm -rf` and so on) or pressing Enter on one asks once more. Edit the patterns in Settings > Input.
-
-## Tabs and split panes {#tabs}
-
-| What you want | How |
+| To do this | Do this |
 |---|---|
-| Same server on the right | Ctrl+Shift+D |
-| Same server below | Ctrl+Shift+E |
-| Maximize one pane | Ctrl+Shift+Enter |
-| Move between panes | Alt+arrow keys |
-| Broadcast input (same input to all panes of the tab) | Ctrl+Shift+B |
-| Move a tab | Ctrl+Shift+← / → or drag |
+| Copy | Drag to select — it is copied right away (or Ctrl+Shift+C) |
+| Paste | Ctrl+V or right-click |
+| Send a screenshot to the server | Capture the screen, then Ctrl+V (or Ctrl+Alt+V) → it is uploaded and its path is typed |
+| Insert a file path | Drag a file from Explorer onto the terminal |
+| Find text | Ctrl+Shift+F — matches are highlighted and marked on the scrollbar |
+| Font size | Ctrl+= larger, Ctrl+- smaller, Ctrl+0 reset |
+| New line without running | Shift+Enter |
 
-- A tab with several panes shows a pane count badge.
-- Turn on Settings > Appearance "Restore last layout" to bring back tabs and panes next time.
+> Production protection: on a server whose environment is "Production", typing or pasting commands such as `rm -rf`, `reboot` or `DROP TABLE` asks again instead of running right away. Change the patterns in Settings > Input.
+
+## Tabs, panes and broadcast input {#tabs}
+
+| To do this | Do this |
+|---|---|
+| Open the same server again beside it | Ctrl+Shift+D (right), Ctrl+Shift+E (below) |
+| Move between panes | Alt+arrow keys |
+| Maximize one pane | Ctrl+Shift+Enter |
+| Switch tabs | Ctrl+Tab, Ctrl+1–9 |
+| Type into several servers | Ctrl+Shift+B — input goes to every pane in the tab (broadcast) |
+| Split the window left/right | Right-click a tab > Send to right side, or drag a tab to the right edge |
+| Close a tab | Ctrl+Shift+W |
+
+- In a tab with broadcast on, **commands and macros also run** in every connected pane of that tab.
+- The chain icon at the top left types into the panes of **all visible tabs**.
+- With Settings > Connection "Restore last layout" on, the next launch reconnects with the same tabs and panes.
 
 ## Jump servers {#jump}
 
-Servers behind a firewall are reached through a jump server. Pick a saved server or type one in Server editor > Advanced > **Jump server**.
+A jump server (bastion, ProxyJump) is an SSH server you go through to reach servers that are not reachable directly.
 
-- If the jump server has its own jump server, the hops are passed in order.
-- While connecting, a "Connecting through jump server ..." line appears for each hop.
-- Importing an ssh config keeps `ProxyJump a,b` as hops (see Importing).
+- Server editor > Advanced > **Jump server**: choose a saved SSH server or "Enter manually" and type `user@host:port`.
+- A jump server can have its own jump server, so chains of several hops work (up to 5).
+- Authentication to the target happens from this PC. Your keys and passwords are not placed on the jump server.
+- The password of a manually entered jump server is saved as a separate vault item named `{display name} jump server`.
+- SSH agent forwarding applies to the target server only.
 
 ## Proxies and proxy commands {#proxy}
 
-Choose it in Server editor > Advanced > **Proxy**. With a jump server, only the proxy of the outermost server (the one this PC connects to directly) is used.
+Choose in Server editor > Advanced > **Connect through a proxy**. With a jump server, only the proxy of the outermost server (the one this PC connects to) is used.
 
 ![Server editor > Advanced — proxy command](proxy.png)
 
-- **HTTP proxy (CONNECT)**, **SOCKS5 proxy**: address and port, and a user name and password if needed (saved in the vault as `{display name} proxy`).
-- **Proxy command (ProxyCommand)**: uses the input and output of an external command as the path to the server, like OpenSSH's ProxyCommand.
-  - `%h` becomes the server address, `%p` the port, `%r` the user name, and `%%` a `%`.
-  - It runs as in the command prompt (cmd), so the program must be installed on this PC.
-  - If there is no response within 20 seconds the command is stopped. On failure, the end of the command's error output is shown.
-
-```
-ssh -W %h:%p bastion
-ncat --proxy proxy.example.com:8080 %h %p
-```
+- **HTTP proxy (CONNECT)** and **SOCKS5 proxy**: address and port, plus a user name and password if needed (saved in the vault as `{display name} proxy`).
+- **Proxy command (ProxyCommand)**: the path to the server is the input/output of an external command, just like OpenSSH's ProxyCommand.
+  - `%h` becomes the server address, `%p` the port, `%r` the user name, `%%` a literal `%`.
+  - Examples: `ssh -W %h:%p bastion`, `ncat --proxy proxy:8080 %h %p`, `cloudflared access ssh --hostname %h`
+  - On Windows it runs as if typed in Command Prompt (cmd). The program must be installed on this PC.
+  - If the command does not respond within 20 seconds it is stopped; if it exits right away, the end of its error output is added to the connection error.
+  - Status lines show only the program name (its arguments may contain secrets).
 
 ## Port forwarding {#forward}
 
-Add forwards in the Server editor > **Port forwarding** tab.
+Add forwards in Server editor > **Port forwarding**.
 
 ![Server editor > Port forwarding tab](forward.png)
 
@@ -126,17 +139,18 @@ Add forwards in the Server editor > **Port forwarding** tab.
 |---|---|
 | L (local) | Connections to a port on this PC go to an address on the server side |
 | R (remote) | Connections to a port on the server go to an address on this PC's side |
-| D (dynamic) | Opens a port on this PC as a SOCKS proxy |
+| D (dynamic) | A port on this PC becomes a SOCKS proxy (point your browser at it to reach the server's network) |
 
-- After connecting, the terminal shows one line per forward. Failed lines are red.
-- Click the `⇄ N` button in the pane header (or right-click the pane > View port forwarding) for a table of type, listen address, destination and status. The status is "Active", with the number of open connections if there are any.
-- **Traffic**: bytes sent (↑) and received (↓) per forward since connecting. [Refresh] reads them again.
+- After connecting, the terminal shows one line per forward with its result.
+- Click the **`⇄ N`** button in the pane header (or right-click the pane > View port forwarding) to see the list: type, listen address, destination, state (active / failed with the reason), **connections open now** and **traffic** (↑ bytes sent · ↓ bytes received since connecting).
+- The numbers are read when the window opens. Click [Refresh] to update. [Copy] copies the list as text.
+- Traffic is counted from the side of the program using the forward: ↑ is what it sent, ↓ what it received. Dynamic (D) forwards also count the few bytes of SOCKS negotiation.
 
-## SSH agent and key files {#agent}
+## Agent forwarding {#agent}
 
-- **SSH agent**: with authentication set to "SSH agent", keys from the Windows OpenSSH agent and a running Pageant are both tried. Outside Windows, `SSH_AUTH_SOCK` is used.
-- **Agent forwarding** (`ssh -A`): toggle in Server editor > Advanced (off by default). Lets `ssh` and `git` on the server use this PC's agent keys. Turn it on only for trusted servers.
-- Key files can be OpenSSH or PuTTY `.ppk`, without conversion.
+Turn on Server editor > Advanced > **SSH agent forwarding** to use the keys in this PC's agent (Windows OpenSSH agent or Pageant) inside the server — for example to `ssh` further or `git clone` without copying keys to the server.
+
+> Only turn it on for servers you trust. While connected, that server's administrator can ask your agent to sign.
 
 ## Create an SSH key and add it to a server {#ssh-keys}
 
@@ -149,19 +163,20 @@ How to switch a server from password to key sign-in.
 - [Public key] on a key account shows the public key line and fingerprint to copy (for other servers, GitHub and so on).
 - Adding runs `sh` on the server. If the server has no `sh` (for example Windows OpenSSH), copy the public key and add it yourself.
 
-## Keeping sessions (tmux) {#tmux}
+## Keep session (tmux) {#tmux}
 
-Turn on Server editor > Advanced > **Keep session (tmux)** to work inside a tmux session on the server. Work keeps running when the pane closes or the connection drops, and reconnecting returns to that screen.
+With Server editor > Advanced > **Keep session (tmux)** on, connecting attaches to a tmux session. Work on the server keeps running when you close the app or lose the connection, and reopening returns to the same screen.
 
-- If the session name is empty, the server name is used.
-- tmux must be installed on the server. For this PC's terminal it works only in a WSL shell.
+- tmux must be installed on the server. An empty session name uses the display name.
+- To end it completely, type `exit` in that pane.
+- Local terminals can use it in a WSL shell.
 
-## Serial connections {#serial}
+## Telnet, serial and local terminals {#serial}
 
-Connect to device consoles (routers, switches) over USB-serial. Set the protocol to **Serial** in the server editor and pick the port (COM3 and so on).
-
-- Speed (default 9600), data bits, parity, stop bits, flow control (none, RTS/CTS, XON/XOFF), what Enter sends, local echo.
-- Input the device has not accepted for over 2 seconds is dropped with a notice.
+- **Telnet**: address and port (default 23). The reason for a disconnect (closed by the server / network error) is shown in the terminal.
+- **Serial**: port (COM), speed, data bits, parity, stop bits, flow control (none, XON/XOFF, RTS/CTS), what Enter sends (CR, LF, CRLF), local echo. Unplugging the device shows "Port closed (reason)"; serial does not reconnect automatically.
+- **Local**: a shell on this PC (cmd, PowerShell, WSL…) and a start folder.
+- **Encoding** (SSH, Telnet, serial): UTF-8, EUC-KR, CP949, Shift_JIS, EUC-JP, GBK, Big5, Latin-1.
 
 ## Serial hex view, hex send and XMODEM {#serial-tools}
 
@@ -175,126 +190,160 @@ In the right-click menu of a serial pane (while connected).
 
 ## File transfer (SFTP) {#sftp}
 
-In an SSH pane, **Ctrl+Shift+S** opens the SFTP window.
+1. Connect with SSH, then press **Ctrl+Shift+S** (or the top-right icon).
+2. The server's files appear on the right.
+   - Upload: drag files from Explorer onto the list
+   - Download / edit: right-click a file > Download / "Edit with an app on this PC" (saving uploads it back)
+   - Preview: double-click a file
+   - Sort: click the Name, Size or Modified header (folders stay on top)
+   - [Move terminal to this folder]: `cd` to the folder you are viewing
+3. **Server-to-server copy**: drag files from one server tab to another; progress appears in the copy list at the bottom.
+4. While transferring, files are written under a temporary name `name.dtpart-xxxxxxxx` and renamed when done, so an interrupted transfer leaves the original file intact.
 
-- Browse server folders, drag files in to upload and out to download.
-- Download folder, temp folder and cleanup of uploaded temp files are in Settings > File transfer.
-- You can sync SFTP to the terminal's current folder, or `cd` the terminal to the SFTP folder.
+## ZMODEM (sz · rz) {#zmodem}
 
-## Sending files in the terminal (ZMODEM) {#zmodem}
+Transfer files where SFTP is not available (shells reached through several jump servers, accounts switched with `sudo`/`su`, serial devices).
 
-In SSH and serial terminals, receive with `sz file` on the server and send with `rz`.
+- Run `sz file` on the server → it is received on this PC (the folder in Settings > File transfer, or Downloads if empty).
+- Run `rz` on the server → choose files on this PC to send.
+- Press Ctrl+C to cancel. The transfer stops if the server does not respond for 60 seconds.
+- The server needs a program such as `lrzsz`. It usually does not work inside tmux.
 
-- Download folder and on/off are in Settings > File transfer.
-- Ctrl+C cancels a download. If the server does not respond for 60 seconds, only the transfer ends (the connection stays).
-- Transfers do not work inside tmux or screen. If it hangs, press Ctrl+X five times.
+## Commands and variables {#snippets}
 
-## Snippets and variables {#snippets}
+Save commands you use often and type them with one click.
 
-Save frequent commands in **Macros & snippets** (the `<>` icon at the top left) and click to type them. Commands in the list have a green **Command** badge.
+1. Open Macros & snippets with the `<>` icon at the top left and click **[New command]**.
+2. Name, command (multiple lines allowed), and "Type and run" (adds Enter).
+3. Click an item to type it into the current pane. In a tab with broadcast on, it goes to every pane in the tab.
 
-- [New snippet]: name, command (multi-line allowed), add Enter.
-- In a tab with broadcast input on, it is typed into every pane of the tab.
-- **Variables**: write `{{name}}` or `{{name:default}}` in a command; clicking it asks for the values and types the filled-in command.
+### Variables
+Put `{{name}}` in a command to be asked for the value when you run it. Give a default with `{{name:value}}`.
 
 ```
 systemctl restart {{service}} --no-block {{options:-q}}
 ```
 
-> Something starting with a dot like `{{.Names}}`, or written as `\{{…}}`, is not a variable. Previous values are remembered only while the app is running.
+Names starting with a dot, such as `{{.Names}}`, are not variables (Docker format stays as is). To type the braces literally, write `\{{name}}`. Last values are remembered while the app is running.
+
+> Commands and macros are stored unencrypted. Do not put passwords in them.
 
 ## Macros {#macros}
 
-A macro is a list of steps. It waits for the result of one input before sending the next. Macros have a **blue "Macro N steps"** badge in the list.
+A macro is a list of steps. It waits for the result of one input before sending the next. Macros have a blue **"Macro · N steps"** badge in the list.
 
 ![Macros & snippets — the blue badge marks a macro](macros.png)
 
-- **Create**: [New macro]. Each step has *wait for* text (empty: until output is quiet for 0.5 s, at most 10 s), *send* text and whether to press Enter. If the wait-for text does not appear within 30 seconds, the macro stops.
-- **Record**: click [Record macro] (circle), type in the terminal as usual, and click again to stop. Every Enter becomes a step. A red badge shows in the status bar while recording.
-- **Run**: click it in the list to run in the current pane. **In a tab with broadcast input on, it runs separately in every connected pane of the tab** (each pane waits for its own output). Panes already running a macro are skipped.
-- **Shortcuts**: you can assign keys to "Start/stop macro recording", "Run last macro again" and "Stop macro in current pane" in Settings > Shortcuts (no default keys).
-- Write control characters as `\x03` (Ctrl+C), `\e`, `\t`, `\r`, `\n`, `\\`.
+- **Create**: [New macro]. Each step has *wait for* text (empty = wait until output is quiet for 0.5 s, at most 10 s), *send* text and whether to press Enter. If the wait-for text does not appear within 30 seconds, the macro stops.
+- **Record**: click [Record macro] (the circle), type in the terminal as usual, then click again to stop. Each Enter becomes a step. A red badge shows in the status bar while recording.
+- **Run**: click it in the list to run it in the current pane. **In a tab with broadcast on, it runs separately in every connected pane of the tab** (each pane waits for its own output). Panes already running a macro are skipped.
+- **Stop**: the item's [Stop] while it runs.
+- If any target pane is a production server and the macro contains a dangerous command, you are asked first.
+- Write control characters as `\x03` (Ctrl+C) or `\e` (Esc). Variables `{{name}}` work too.
 
-> Macros are stored unencrypted. Do not type passwords while recording.
+### Shortcuts
+Settings > Shortcuts has three macro commands. They have no key at first (to avoid clashing with vi and tmux) — assign your own.
+
+| Command | What it does |
+|---|---|
+| Start/stop macro recording | Records the current pane's input, or stops |
+| Run last macro again | Runs the last macro again with the same variable values in the current target (every pane of the tab with broadcast on) |
+| Stop macro in this pane | Stops the macros running in the current target |
 
 ## Login script {#login-script}
 
-Automates what you type right after connecting (`sudo su -`, a device's `enable`, ...). Server editor > **Automation** tab.
+Automates what you type right after connecting (`sudo su -`, `enable` on network devices…). Server editor > **Automation** tab.
 
 ![Server editor > Automation — login script and this server's output triggers](login-script.png)
 
-- Each step has *wait for* and *send* text. When the wait-for text appears in the server output, the send text + Enter is sent and the next step starts. An empty wait-for text sends immediately. Case is ignored.
-- Runs once from the top on every connect (including reconnects). Stops if a step does not advance within 20 seconds or if you type yourself.
-- `{{password}}` becomes the password used to log in to that server (SSH password login).
-- **Vault value**: for passwords other than the login one (`su`, `enable`), pick a vault item in that step's [Vault value]. You don't write the password in the send text, and the file keeps only the item reference.
-- "Command after connect" on the Advanced tab runs after the script finishes.
+- Each step has *wait for* and *send* text. When the wait-for text appears in the output, the send text plus Enter is sent and the script moves on. An empty wait-for sends immediately. Case is ignored.
+- It runs once from the top on every connection (including reconnects). It stops if a step does not advance within 20 seconds or when you type yourself.
+- `{{password}}` becomes the password you logged in to that server with (SSH password login).
+- **Vault value**: for a password **different** from the login password (su, enable…), do not write it in the send text — choose a vault item in [Vault value]. That item's password is sent and only the item id is stored in the file.
+  - Create items in Settings > Security > Saved accounts, or by saving a password in a server editor.
+  - While the app is locked, a value already read once for that connection can be reused. If it was never read, nothing is sent and the script stops.
+- When the script finishes, the Advanced tab's "command after connecting" (or the tmux attach) is sent.
+
+> Send text is stored unencrypted. For passwords use `{{password}}` or a vault value.
 
 ## Keyword highlighting {#highlight}
 
-Settings > **Output rules** > Keyword highlighting. Shows words like `ERROR` or `FAIL` in the color you choose.
+Settings > **Output rules** > Keyword highlighting. Colors words in terminal output (for example `ERROR` red, `WARN` yellow).
 
-- Each rule: text to find (regular expression allowed), case, color, fill background.
-- Only the display changes. Log files are not affected.
+- Text or regular expression, case sensitivity, text color or background.
+- Earlier rules win. Only the display changes; logs and copied text are unchanged.
 
 ## Output triggers {#triggers}
 
-When certain text appears in the output, show a notification, play a sound or reply automatically. Output of hidden tabs is watched too.
+When certain text appears in the output, notify, beep or reply automatically. Output of tabs you are not looking at is watched too.
 
 ![Settings > Output rules — output triggers and Windows notifications](triggers.png)
 
-- **Rules for all connections**: Settings > Output rules > Output triggers.
-- **Rules for one server**: Server editor > Automation > "Output triggers for this server". Used only in panes connected to that server, together with the Settings rules. Saved with the server.
-- Each rule: text to find (regular expression allowed), case, **notify**, **sound**, **auto-reply** (text to send, Enter).
-- **Windows notifications**: when the app is in the background, notifications also go to the Windows notification center. Turn this off with "Also show a Windows notification when the app is in the background" in Settings > Output rules.
-- The echo of a line you are typing and full-screen programs such as vim are not watched. The same rule runs at most once per second.
-- Production servers get a notice instead of an auto-reply. If an auto-reply repeats more than 5 times in 10 seconds, that rule is turned off for that connection.
+- **Rules for every connection**: Settings > Output rules > Output triggers.
+- **Rules for one server**: Server editor > Automation > "Output triggers for this server". They apply only in panes connected to that server, together with the rules in Settings, and are saved with the server.
+- Per rule: text (regex allowed), case, **notify**, **sound**, **auto reply** (text to send, Enter).
+- **Windows notifications**: with "Also show a Windows notification when the app is in the background" on (default), a matching rule with notify on also shows a Windows notification when the DariTerm window is not in front. Several lines matched at once become one notification.
+- The same rule fires at most once a second per pane. If its auto reply fires more than 5 times in 10 seconds, the rule is turned off for that pane (to stop endless loops).
+- Auto replies are not sent to production servers (when the production command warning is on). Echo of the line you are typing and text inside full-screen programs (vi…) are ignored.
 
-## Session logs {#log}
+## Output log {#log}
 
 Turn it on in Settings > **Logs**.
 
 ![Settings > Log](log.png)
 
-- Saves terminal output to a text file per connection (`{display name}-{date-time}.log`). [Open log folder] shows where.
-- Timestamp each line, keep ANSI (colors), flush interval, retention (old files are deleted automatically).
-- Turning it on also starts logging connections that are already open.
+- Saves terminal output per connection as a text file (`{display name}-{date-time}.log`). [Open log folder] opens the location.
+- Timestamp each line, keep ANSI as received (with colors), flush interval, retention (old files are deleted automatically).
+- Connections already open start logging from that moment.
 
-## Importing from other programs {#import}
+## Importing from other apps {#import}
 
-Sidebar menu > **Import servers**.
+**[Import]** in the sidebar. Check what you want and click [Import n].
 
-- **PuTTY** (registry), **SecureCRT** (session folder), **Xshell** (export file `.xts`, session file `.xsh`), **ssh config** (`~/.ssh/config`), **AWS EC2** (aws CLI).
-- Folder structure, port forwards and key files are imported. Passwords are not.
-- In ssh config, multi-hop **ProxyJump** (`ProxyJump a,b`) becomes a chain of jump servers, and **ProxyCommand** becomes the server's proxy command.
-- SecureCRT login scripts (logon actions) are not imported yet; you get a notice.
-- Candidates that look like servers you already have start unselected.
+| From | What is imported |
+|---|---|
+| PuTTY | Saved sessions (SSH, Telnet, serial), encoding, key file |
+| SecureCRT | Session folder and its folder structure, port forwarding, firewall sessions (jump servers) |
+| Xshell | Export file (.xts) or session files (.xsh) / session folder, port forwarding |
+| ssh config | Host blocks, IdentityFile, forwards, **ProxyJump (multiple hops)**, **ProxyCommand** |
+| AWS EC2 | Instances in all regions; private-IP servers go through a bastion in the same VPC |
 
-## Sync and backup {#sync}
+- **ProxyJump with several hops**: `ProxyJump a,b` is linked as target → b → a (the target's jump server is b, b's is a). Each hop must be in the import list or among existing servers. Jump servers of existing servers are not changed; you are told instead.
+- **ProxyCommand**: becomes the server's proxy command. If ProxyJump is also set, ProxyJump is used.
+- **Login scripts**: SecureCRT sessions with Logon Actions (Expect/Send) turned on get a "not imported" note. Add them again in Server editor > Automation.
+- Passwords are not imported. Enter and save them once on first connect.
 
-- **git sync**: Settings > git sync. Pushes the server list and vault as encrypted files to your own git repository (private recommended) to keep PCs in step.
-- **Backup**: Settings > Backup. Export to and import from a single file. When importing, merge with or replace the current list.
-- Macros, snippets and output rules move along too.
+## Backup and sync {#sync}
 
-## Keyboard shortcuts {#shortcuts}
+- **Backup**: Settings > Backup > [Export backup]. On another PC, [Import backup] and unlock with the original PC's app lock password.
+- **git sync**: enter a **private** git repository in Settings > git sync to keep server lists, settings and commands in step across PCs. Only one file encrypted with the app lock password is uploaded. Authentication uses this PC's git setup (SSH key, credential helper).
 
-In Settings > **Shortcuts**, change or clear the key of each command. Turning off "Use shortcuts" disables all app shortcuts so those keys go to the terminal (the server) — useful when they clash with vi or tmux. Choosing a key used by another command clears that command's key.
+## Shortcuts {#shortcuts}
+
+In Settings > **Shortcuts** you can change or clear the key of each command. Turning off "Use shortcuts" disables all app shortcuts so those keys go to the terminal (server) — useful when they clash with vi or tmux. Choosing a key used by another command clears that command's key.
 
 ![Settings > Shortcuts](shortcuts.png)
 
 | Default key | Action |
 |---|---|
 | Ctrl+K | Quick connect |
-| Ctrl+Shift+T | New tab |
 | Ctrl+Alt+T | New local terminal |
-| Ctrl+Shift+W | Close tab |
-| Ctrl+Shift+D / E | Same server right / below |
+| Ctrl+Shift+W | Close pane |
+| Ctrl+Shift+D / E | Same server to the right / below |
+| Alt+arrow keys | Move between panes |
+| Ctrl+Shift+Enter | Maximize pane |
+| Ctrl+Tab / Ctrl+1–9 | Switch tabs |
 | Ctrl+Shift+F | Find in terminal |
-| Ctrl+Shift+S | SFTP window |
+| Ctrl+Shift+S | SFTP panel |
 | Ctrl+Shift+B | Broadcast input |
-| Ctrl+Tab | Next tab |
+| Ctrl+Shift+L | Show/hide server list |
+| Ctrl+= / - / 0 | Font size |
 | F11 | Maximize/restore window |
+| (no key) | Macro record / run again / stop |
 
-## Settings {#settings}
+Paste (Ctrl+V, Ctrl+Alt+V) and copy (Ctrl+Shift+C) cannot be changed and keep working with shortcuts off.
+
+## Settings at a glance {#settings}
 
 Settings (the gear) are saved as soon as you change them.
 
@@ -302,43 +351,40 @@ Settings (the gear) are saved as soon as you change them.
 
 | Section | Contents |
 |---|---|
-| Appearance | Language, theme, terminal colors, font, cursor, bell, remember window size, maximum split panes |
-| Input | Copy on select, paste confirmation, production dangerous-command check |
-| Shortcuts | Change keys per command, turn shortcuts off |
+| Appearance | Language, theme, terminal colors, font, cursor, bell, remember window size, maximum panes |
+| Input | Copy/paste behavior, multi-line paste confirmation, production command warning and patterns |
+| Shortcuts | Key per command, use shortcuts |
 | Output rules | Keyword highlighting, output triggers, Windows notifications |
-| File transfer | Download folder, temp folder, ZMODEM |
-| Connection | Reconnect, keepalive |
-| Logs | Session logs |
-| git sync | Repository, interval |
-| Security | Auto-lock, unlock with Windows sign-in, saved accounts |
-| Backup | Export and import |
-| About | Version, license, update check |
+| File transfer | Server folder for uploaded images, upload cleanup, temp folder for server-to-server copy, ZMODEM |
+| Connection | Reconnect when disconnected, restore last layout |
+| Logs | Output log and its options |
+| git sync / Security / Backup / About | Sync; auto lock, Windows sign-in, saved accounts; backup; version, license, update check |
 
-**"Help for this section"** at the bottom left of Settings opens the help for that section.
+## Personal, business and updates {#license}
 
-## Personal/business use and updates {#license}
-
-- **Personal use** is free. **Business use** needs a license per user. Enter the license key in Settings > About.
-- **Updates**: the Microsoft Store version checks the Store; the version installed from the installer checks the public release repository. When a new version exists, a button appears in the status bar.
+- **Personal** use (learning, personal projects, hobbies) is free with no time limit.
+- **Business** use (work for a company, institution or organization) needs a license per user after a 30-day evaluation. Paste the key in Settings > About > Usage and click [Apply].
+- **Check for updates**: Settings > About > [Check for updates]. The Microsoft Store version updates through the Store; the installer version opens the new release page.
+- Purchases: soli97403@gmail.com
 
 ## FAQ {#faq}
 
-Each question has its own card. Type a word in the search box to see only the topics that contain it.
+Each question is a separate card. Type a word in the search box to see only the topics that contain it.
 
 Q: My connection keeps dropping.
-Turn on Settings > Connection "Reconnect when disconnected". Shortening the keepalive interval in Server editor > Advanced can stop firewalls from cutting idle connections. The reason for the disconnect is shown in the terminal.
+Keep Settings > Connection "Reconnect when disconnected" on. A shorter keepalive interval in Server editor > Advanced can stop firewalls from cutting idle connections. The reason is shown in the terminal.
 
-Q: I want server work to keep running after I close the pane.
+Q: I want server work to keep running when I close the window.
 Server editor > Advanced > Keep session (tmux).
 
 Q: I want to know when a build in another tab finishes.
-Add an output trigger for text such as `BUILD SUCCESS` and turn on notify. When the app is in the background it also arrives as a Windows notification.
+Add an output trigger for text like `BUILD SUCCESS` with notify on. With the app in the background you also get a Windows notification.
 
-Q: I want the `su -` password entered automatically.
-In the login script, choose the su password item in [Vault value] of the step that waits for `password`. You don't have to write the password in the send text, and it is not stored as plain text.
+Q: I want the `su -` password typed automatically.
+In the login script, choose your su password item in [Vault value] on the step waiting for `password`. You don't write the password in the send text, and it is not stored as plain text.
 
 Q: SSH does not work behind the company proxy.
-Choose HTTP/SOCKS5 in Server editor > Advanced > Proxy, or if your company uses a tunnel program (`ssh -W`, `cloudflared`, ...), set it as the proxy command. `%h` becomes the server address, `%p` the port, and `%r` the user name.
+Choose HTTP or SOCKS5 in Server editor > Advanced > Connect through a proxy, or use your company's tunnel program (`ssh -W`, `cloudflared`…) as a proxy command. `%h` becomes the server address, `%p` the port and `%r` the user name.
 
 Q: How much went through a port forward?
 Click the `⇄ N` button in the pane header to see bytes sent and received per forward (since connecting).
@@ -347,10 +393,10 @@ Q: How much did this session send and receive?
 The `↑ … ↓ …` on the right of the pane header shows bytes sent (input) and received (output) since the session opened. Hover it for exact values. It keeps counting across reconnects; SFTP and port forwards are counted separately. It is hidden in narrow panes (header 360px or less) — widen the pane or maximize it (Ctrl+Shift+Enter).
 
 Q: The app locks while the screen saver is on.
-The app locks along with Windows only when Windows is actually locked. If it still locks, check Settings > Security > Auto-lock (minutes) — it also locks after that long without input.
+The app locks only when Windows itself is locked. If it still locks, check Settings > Security > Auto-lock (minutes): the idle time also locks the app.
 
 Q: My PPK key is not read.
 Check the passphrase. If it still fails, convert it with PuTTYgen > Conversions > Export OpenSSH key.
 
 Q: Is my information sent anywhere?
-No. The server list, passwords, keys and license checks are all handled on this PC only (with git sync on, only encrypted files go to your own repository).
+No. Server lists, passwords, keys and license checks are all handled on this PC only (with git sync on, only the encrypted file goes to your own repository).

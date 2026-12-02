@@ -196,13 +196,13 @@ export async function buildHostFromForm(i: SaveInput): Promise<Host> {
   return next;
 }
 
-/** 서버 목록 반영(§1.5 8번): 새로 만들면 추가, 아니면 교체. */
 /** 서버별 트리거 규칙 저장값: 찾을 글자가 빈 규칙은 빼고, 하나도 없으면 undefined(필드를 남기지 않는다, D149). */
 export function cleanHostTriggers(rules: Host['triggerRules']): Host['triggerRules'] {
   const out = (rules ?? []).filter((r) => r.pattern !== '');
   return out.length ? out : undefined;
 }
 
+/** 서버 목록 반영(§1.5 8번): 새로 만들면 추가, 아니면 교체. */
 export function applyHost(hosts: Host[], next: Host, editing: boolean): Host[] {
   return editing ? hosts.map((h) => (h.id === next.id ? next : h)) : [...hosts, next];
 }
