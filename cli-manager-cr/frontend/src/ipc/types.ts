@@ -73,6 +73,8 @@ export interface Host {
   notes?: string;
   favorite?: boolean;
   lastUsedAt?: number;
+  /** 창 머리글의 [OS 읽기]로 읽은 서버 OS(store.md §3 os, D178). 읽은 적이 없으면 없다. 다시 읽으면 덮어쓴다. */
+  os?: HostOs;
   sort: number;
 }
 
@@ -255,6 +257,18 @@ export interface SessionInfo {
   keepSession?: boolean;
   /** 지금 연결에 설정한 포트 포워딩과 그 결과(session.md §1). 없으면 필드가 없다. */
   forwards?: ForwardInfo[];
+  /** 이 세션에서 [OS 읽기]로 읽은 서버 OS 의 짧은 이름(session.md §1, D178). 저장하지 않는 빠른 접속에서도 보이기 위한 사본. */
+  remoteOs?: string;
+}
+
+/** 서버 항목에 저장한 읽은 OS(store.md §3 hosts[].os, D178). session.readOs 의 결과도 같은 모양이다. */
+export interface HostOs {
+  /** 머리글에 보이는 짧은 이름 — OS 가 내는 대소문자 그대로("Rocky 9.8", "Ubuntu 22.04", "FreeBSD 14.1"). */
+  name: string;
+  /** 긴 설명(PRETTY_NAME · uname -srm). 마우스를 올리면 보인다. */
+  detail?: string;
+  /** 읽은 시각(ms). */
+  readAt: number;
 }
 
 /** 포트 포워딩 하나의 설정 결과(session.md §1 forwards, D136). */

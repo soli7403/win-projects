@@ -26,6 +26,7 @@ type hostRecord struct {
 	M_bKeepSession     bool              `json:"keepSession"`
 	M_szTmuxName       string            `json:"tmuxName"`
 	M_szStartupCommand string            `json:"startupCommand"`
+	M_pOs              *hostOsRecord     `json:"os"` // 읽은 서버 OS (D178). SSH 는 접속 때 백그라운드로 다시 읽어 바뀌면 갱신한다(D180)
 	M_szEncoding       string            `json:"encoding"`
 	M_szLocalCwd       string            `json:"-"`
 	M_pSerial          *serialRecord     `json:"serial"`
@@ -125,6 +126,13 @@ type adhocArgs struct {
 	M_szProtocol string `json:"protocol"`
 }
 
+// hostOsRecord 는 서버 항목에 저장하는 읽은 OS 다 (store.md §3 hosts[].os, D178).
+type hostOsRecord struct {
+	M_szName    string `json:"name"`             // 머리글에 보이는 짧은 이름 ("Rocky 9.8")
+	M_szDetail  string `json:"detail,omitempty"` // 긴 설명 (PRETTY_NAME · uname -srm)
+	M_i64ReadAt int64  `json:"readAt"`           // 읽은 시각 (ms)
+}
+
 // errNotImplemented 는 아직 구현하지 않은 프로토콜의 접속 시도 오류다.
 func errNotImplemented(szProtocol string) error {
 	return i18n.Errorf("be.proto.unsupported", nil, "name", szProtocol)
@@ -188,6 +196,27 @@ func (pService *Service) registerSession() {
 			return []session.ForwardInfo{}, nil // 이미 닫힌 세션: 빈 목록 (창은 곧 닫힌다)
 		}
 		return pSession.Forwards(), nil
+	})
+	// session.readOs: 창 머리글의 OS 버튼 → 확인 뒤. 지금 창의 셸에 명령을 입력해 서버 OS 를 읽고(D178),
+	// 저장된 서버면 서버 항목의 os 에 저장한다(다시 읽으면 덮어쓴다). 읽은 값 {name, detail, readAt} 을 돌려준다.
+	pRouter.Handle("session.readOs", func(slArgs []json.RawMessage) (any, error) {
+		szId, errArg := argString(slArgs, 0)
+		if errArg != nil {
+			return nil, errArg
+		}
+		pSession, errGet := pService.pSessions.Get(szId)
+		if errGet != nil {
+			return nil, errGet
+		}
+		info, errRead := pSession.ReadOs()
+		if errRead != nil {
+			return nil, errRead
+		}
+		result := hostOsRecord{M_szName: info.Name, M_szDetail: info.Detail, M_i64ReadAt: time.Now().UnixMilli()}
+		if pszHostId := pSession.Snapshot().M_pszHostId; pszHostId != nil && *pszHostId != "" {
+			pService.patchHost(*pszHostId, map[string]any{"os": result})
+		}
+		return result, nil
 	})
 	pRouter.Handle("local.tmuxAvailable", func(slArgs []json.RawMessage) (any, error) {
 		return session.TmuxAvailable(), nil
@@ -256,6 +285,34 @@ func (pService *Service) openSession(args sessionOpenArgs) (session.Info, error)
 	cfg.StartupInput, cfg.StartupDelay = startupInputOf(record)
 	cfg.LoginScript = loginScriptOf(record)
 	cfg.ResolveSecret = resolveSecret
+	// 서버 OS 백그라운드 읽기(D180): SSH 면 접속할 때마다 터미널과 별개의 exec 채널로 읽는다(메인 창에는 입력하지 않는다).
+	// 저장된 서버면 읽은 값이 저장된 것과 다를 때만 서버 항목에 저장한다(접속마다 store.json 을 다시 쓰지 않게).
+	// 실패하면 아무것도 남기지 않는다 — 머리글은 저장된 값 또는 unknown 그대로.
+	// 텔넷·시리얼은 별개 채널이 없어 하지 않는다(버튼으로만, 메인 창에 입력).
+	if record.M_szProtocol == "ssh" {
+		cfg.AutoReadOs = true
+		if bHasSaved {
+			szHostId := record.M_szId
+			cfg.OnOsRead = func(osInfo session.OsInfo, errRead error) string {
+				if errRead != nil {
+					return ""
+				}
+				szOld := ""
+				if current, bOk := pService.findHost(szHostId); bOk && current.M_pOs != nil {
+					if current.M_pOs.M_szName == osInfo.Name && current.M_pOs.M_szDetail == osInfo.Detail {
+						return "" // 바뀐 것 없음
+					}
+					szOld = current.M_pOs.M_szName
+				}
+				pService.patchHost(szHostId, map[string]any{"os": hostOsRecord{M_szName: osInfo.Name, M_szDetail: osInfo.Detail, M_i64ReadAt: time.Now().UnixMilli()}})
+				// 알고 있던 OS(짧은 이름)가 달라졌으면 메인 창에 알린다. 처음 읽은 것(unknown → 값)·긴 설명만 바뀐 것(커널 업데이트)은 머리글만 바뀐다.
+				if szOld != "" && szOld != osInfo.Name {
+					return i18n.T("be.os.changed", "old", szOld, "new", osInfo.Name)
+				}
+				return ""
+			}
+		}
+	}
 	info, errOpen := pService.pSessions.Open(cfg)
 	if errOpen == nil && args.M_iCols > 0 && args.M_iRows > 0 {
 		// 열 때 지정한 크기는 접속 직후 프로토콜에 알린다 (session.md §8).

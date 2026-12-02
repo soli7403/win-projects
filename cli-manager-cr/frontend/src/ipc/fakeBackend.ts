@@ -4,6 +4,7 @@ import type { Backend, EventHandler, EventName } from './backend';
 import type { CredMeta, SessionInfo, Store, VaultStatus } from './types';
 import { DEFAULT_SETTINGS } from '../lib/defaults';
 import { createFakeSftp } from './fakeSftp';
+import { OS_PROBE_COMMAND } from '../lib/osProbe';
 
 const RECOVERY_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -275,6 +276,21 @@ export function createFakeBackend(): Backend {
     'session.xmodemCancel': () => undefined,
     'session.ack': () => undefined,
     'session.forwards': () => [],
+    // 서버 OS 읽기(D178) 흉내: 지금 창에 명령과 결과를 보이고, 저장된 서버면 서버 항목의 os 에 저장한다.
+    'session.readOs': ([id]) => {
+      const s = sessions.get(String(id));
+      if (!s || s.state !== 'connected') throw new Error('연결되어 있지 않습니다');
+      const os = { name: 'Ubuntu 24.04', detail: 'Ubuntu 24.04 LTS · Linux 6.8.0-45-generic x86_64', readAt: Date.now() };
+      emit('session.data', s.id, `${OS_PROBE_COMMAND}\r\n__DT_OS_B__\r\nNAME="Ubuntu"\r\nVERSION_ID="24.04"\r\nPRETTY_NAME="Ubuntu 24.04 LTS"\r\nLinux 6.8.0-45-generic x86_64\r\n__DT_OS_E__\r\n` + DEMO_PROMPT);
+      const next = { ...s, remoteOs: os.name };
+      sessions.set(s.id, next);
+      emit('session.state', next);
+      if (s.hostId) {
+        store.hosts = store.hosts.map((h) => (h.id === s.hostId ? { ...h, os } : h));
+        emit('store.changed');
+      }
+      return os;
+    },
     'clip.writeText': () => undefined,
     'clip.readText': () => '',
     'clip.info': () => ({ type: 'empty' }),

@@ -50,6 +50,8 @@ type Session struct {
 	zCancel      atomic.Bool    // 사용자가 ZMODEM 전송을 취소했다
 	traffic      trafficCounter // 세션을 연 뒤 연결에서 읽은·쓴 바이트 (traffic.go, D160)
 	xmodemState                 // HEX 보기·XMODEM 전송 (serialtools.go, D163·D164)
+	osProbe      *osProbe       // 진행 중인 서버 OS 읽기 (osprobe.go, D178). 없으면 nil
+	osBgDone     bool           // 이 창(세션)에서 OS 백그라운드 읽기를 이미 했다 (D180, 재접속해도 다시 하지 않는다)
 }
 
 // G_cdurUserExitWindow 는 서버가 셸을 끝냈을 때 "사용자가 끝낸 것"으로 보는 시간 창이다 (session.md §4).
@@ -192,6 +194,8 @@ func (pSession *Session) connect() {
 	// 읽기 루프보다 먼저 건다: 접속 직후 이미 와 있는 출력(첫 프롬프트)을 스크립트가 놓치지 않게.
 	pSession.startLogin(conn, iGen)
 	go pSession.readLoop(conn, iGen)
+	// 서버 OS 를 터미널과 별개의 채널로 읽는다(SSH, 창마다 한 번, D180). 메인 창에는 입력하지 않는다.
+	pSession.startBackgroundOs(conn, iGen)
 }
 
 // onConnectFailed 는 접속 실패를 처리한다: 자동 재접속 규칙이 맞으면 예약, 아니면 error 상태.
@@ -384,6 +388,7 @@ func (pSession *Session) readLoop(conn Transport, iGen int) {
 				szScreen := pSession.decoder.Decode(bScreen)
 				pSession.writeOutput(szScreen)
 				pSession.feedLogin(conn, szScreen, iGen)
+				pSession.feedOsProbe(szScreen)
 			}
 			if bMangled && time.Since(tmMangledNotice) >= G_durZmodemMangledNotice {
 				// 시작 표시가 깨져서 왔다(tmux·screen 안): 전송은 될 수 없으니 까닭과 끝내는 방법을 알린다.

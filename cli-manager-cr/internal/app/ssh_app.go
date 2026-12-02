@@ -33,6 +33,13 @@ func (pSess *sshSession) LoginSecret() string {
 	return pSess.password
 }
 
+// BackgroundOutput 은 터미널 채널과 별개의 exec 채널로 명령을 실행해 표준 출력을 돌려준다 (session.BackgroundRunner).
+// 서버 OS 백그라운드 읽기에 쓴다(D180) — 메인 창에는 아무것도 입력하지 않는다.
+func (pSess *sshSession) BackgroundOutput(szCommand string, durTimeout time.Duration) (string, error) {
+	bOut, errRun := pSess.conn.OutputTimeout(szCommand, durTimeout)
+	return string(bOut), errRun
+}
+
 // Forwards 는 이 연결에 설정한 포트 포워딩과 그 결과, 지금 이어져 있는 연결 수다 (session.ForwardReporter).
 func (pSess *sshSession) Forwards() []session.ForwardInfo {
 	return forwardInfos(pSess.forwards)

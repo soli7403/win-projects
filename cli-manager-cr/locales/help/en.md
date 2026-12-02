@@ -110,6 +110,16 @@ Server passwords, keys, and jump-server and proxy accounts are stored in the **v
 - The chain icon at the top left types into the panes of **all visible tabs**.
 - With Settings > Connection "Restore last layout" on, the next launch reconnects with the same tabs and panes.
 
+### Server OS
+
+The title bar at the top of a pane shows the server OS briefly, such as `Rocky 9.8`, next to `user@address:port`. Until it has been read it shows `unknown`.
+
+- Click `unknown` (or the OS name) and choose **[Read]** in the confirmation: a command that reads the OS is **typed into the shell of this pane**, and its output appears in the terminal. No extra connection is opened, so it also works on servers that allow only one session.
+- For SSH it is read **automatically in the background** once when the pane opens — it uses a channel separate from the terminal, so nothing is typed into the pane. If it differs from the saved OS (for example after a reinstall), the pane shows a line such as `● Server OS changed: CentOS 7 → Rocky 9.8`. If the server does not allow another channel (MaxSessions 1, etc.) the value stays as it was (`unknown` or the saved one); use the button then. Telnet and serial are read only with the button.
+- The OS is saved to the server entry and shown from the start of the next connection. Click again to read it anew.
+- Click only at a shell prompt — if a program such as vim is open, the text goes to that program. Devices without a shell end with "Could not read" after 5 seconds.
+- Hover to see the long name (for example `Rocky Linux 9.8 (Blue Onyx)`), the kernel and when it was read. Local terminals do not have it.
+
 ## Jump servers {#jump}
 
 A jump server (bastion, ProxyJump) is an SSH server you go through to reach servers that are not reachable directly.

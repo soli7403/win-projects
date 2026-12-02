@@ -12,7 +12,8 @@ import { TerminalView, termHandles, pasteFromClipboard, targetsFor, selectAllInP
 import { forceImagePaste, uploadAndInsert } from '../state/paste';
 import { getBackend, errorMessage } from '../ipc/backend';
 import type { MenuItem } from '../state/ui';
-import type { SessionInfo } from '../ipc/types';
+import type { HostOs, SessionInfo } from '../ipc/types';
+import { OS_PROBE_COMMAND, hasOsButton, shownOs } from '../lib/osProbe';
 import { isFileDrag, hoverStart, hoverEnd, dropFiles } from './fileDrag';
 // 이 파일은 t 를 지역 변수 이름으로 쓰므로 번역 함수는 tr 로 가져온다(D75).
 import { relabel, t as tr } from '../i18n';
@@ -142,6 +143,57 @@ export function PaneTraffic({ sessionId, live }: { sessionId: string; live: bool
       <span className="v" aria-hidden="true">↑{formatBytesCompact(nOut)}</span>
       <span className="v" aria-hidden="true">↓{formatBytesCompact(nIn)}</span>
     </span>
+  );
+}
+
+/**
+ * 창 머리글의 서버 OS 버튼 (ui/panes.md §2.8, D178): 대상 주소 옆에 짧은 OS 이름("Rocky 9.8"), 읽은 적이 없으면 "unknown".
+ * 누르면 예/아니요 확인 → [읽기]를 고르면 지금 창의 셸에 명령을 입력해 읽는다(별도 SSH 채널을 쓰지 않아 MaxSessions=1 서버도 된다).
+ * 저장된 서버면 서버 항목에 저장되고(다시 읽으면 덮어씀), 다음 접속부터 처음부터 보인다. 연결돼 있지 않으면 누를 수 없다.
+ */
+export function PaneOsButton({ info }: { info: SessionInfo }) {
+  const host = useApp((s) => (info.hostId ? s.store?.hosts.find((h) => h.id === info.hostId) : undefined));
+  const [busy, setBusy] = useState(false);
+  const os = shownOs(info, host);
+  const connected = info.state === 'connected';
+  const lines = busy
+    ? [tr('pane.osReading')]
+    : [
+        os ? tr('pane.osTitle', { name: os.name }) : tr('pane.osTitleUnknown'),
+        ...(os?.detail ? [os.detail] : []),
+        ...(os?.readAt ? [tr('pane.osReadAt', { when: new Date(os.readAt).toLocaleString() })] : []),
+        connected ? tr('pane.osClick') : tr('pane.osNeedConnect'),
+      ];
+  const read = async () => {
+    if (!connected || busy) return;
+    const ok = await useUi.getState().confirm({
+      title: tr('os.confirmTitle'),
+      body: tr('os.confirmBody'),
+      detail: OS_PROBE_COMMAND.trim(),
+      okText: tr('os.confirmOk'),
+    });
+    if (!ok) return;
+    setBusy(true);
+    try {
+      const r = await getBackend().invoke<HostOs>('session.readOs', [info.id]);
+      useApp.getState().pushToast({ kind: 'ok', text: tr(info.hostId ? 'os.saved' : 'os.read', { name: r.name }) });
+    } catch (e) {
+      useApp.getState().pushToast({ kind: 'error', text: tr('os.failed', { error: errorMessage(e) }) });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <button
+      className={`pane-os${os ? '' : ' unknown'}`}
+      title={lines.join('\n')}
+      aria-label={lines[0]}
+      disabled={!connected || busy}
+      onClick={() => void read()}
+      data-testid="pane-os"
+    >
+      {busy ? '…' : os?.name ?? tr('pane.osUnknown')}
+    </button>
   );
 }
 
@@ -301,6 +353,7 @@ function PaneView({ tab, pane, total }: { tab: Tab; pane: PaneNode; total: numbe
         <span className="pane-title">{relabel(info?.title) ?? tr('pane.empty')}</span>
         {linkInput && hasSession && <Link size={12} color="var(--warn)" aria-label={tr('pane.broadcasting')} className="pane-link" />}
         {info && <span className="faint small pane-target">{info.target}</span>}
+        {hasOsButton(info) && <PaneOsButton info={info!} />}
         {forwards.length > 0 && (
           <button
             className={`pane-fwd${fwdFailed ? ' failed' : ''}`}

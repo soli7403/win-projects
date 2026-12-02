@@ -52,6 +52,7 @@
 | `session.close` | id | 없음. SFTP 캐시도 정리 |
 | `session.reconnect` | id | 없음 |
 | `session.forwards` | id | (2026-11-27, D142) 지금 연결의 포트 포워딩 배열 — 세션 정보의 `forwards` 와 같은 모양이고 `conns` 가 **묻는 순간의** 연결 수, `up`·`down` 이 접속한 뒤 지금까지의 바이트 수(D151, protocols.md §2.5)다. 연결이 없거나 포워딩이 없거나 모르는 id 면 빈 배열(오류 아님). 포트 포워딩 정보 창을 **열 때 한 번**, 그리고 그 창의 [새로고침]을 누를 때 묻는다(주기적으로 묻지 않는다) |
+| `session.readOs` | id | (2026-12-02, D178) **지금 창의 셸에** OS 를 읽는 명령을 입력하고 결과를 기다린다(최대 5초, behavior/session.md §5.2). 결과 `{name, detail?, readAt}`(store.md §3 `os` 와 같은 모양). 저장된 서버면 서버 항목 `os` 에 저장하고 `store.changed`, 세션 정보 `remoteOs` 를 바꿔 `session.state`. 못 읽으면 오류(까닭 문구) |
 | `session.setHexView` | id, on(bool) | (2026-11-28, D163) 받은 출력을 HEX 로 보일지. 세션 정보 `hexView` 로 알린다 (behavior/serial-tools.md §1) |
 | `session.sendHex` | id, text | (D163) 16진 입력을 바이트로 바꿔 인코딩 없이 보낸다. 결과는 보낸 바이트 수. 16진이 아니면 오류 "16진 바이트가 아닙니다 …" (serial-tools.md §2) |
 | `session.xmodemSend` | id, {oneK?: bool} | (D164) 파일 고르기 창 → XMODEM 보내기 시작. 고르면 true, 취소면 false. 전송은 뒤에서 하고 진행·결과는 터미널 출력으로 (serial-tools.md §3) |

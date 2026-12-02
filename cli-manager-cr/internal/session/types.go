@@ -44,6 +44,9 @@ type Info struct {
 	M_slForwards []ForwardInfo `json:"forwards,omitempty"`
 	// M_bHexView 는 받은 출력을 HEX 로 보이는 중인지다 (serial-tools.md §1, D163). 꺼져 있으면 싣지 않는다.
 	M_bHexView bool `json:"hexView,omitempty"`
+	// M_szRemoteOs 는 이 세션에서 [OS 읽기]로 읽은 서버 OS 의 짧은 이름이다 (session.md §1, D178). 읽기 전에는 싣지 않는다.
+	// 저장된 서버의 값은 서버 항목(hosts[].os)에 있고, 이것은 저장하지 않는 빠른 접속에서도 보이기 위한 사본이다.
+	M_szRemoteOs string `json:"remoteOs,omitempty"`
 }
 
 // ForwardInfo 는 포트 포워딩 하나의 설정 결과다 (session.md §1 forwards).
@@ -92,6 +95,13 @@ type OpenConfig struct {
 	StartupDelay time.Duration
 	// OpenDelay 는 열기 후 접속을 시작하기까지의 대기다 (기본 30ms, 프런트가 터미널을 등록할 시간).
 	OpenDelay time.Duration
+	// AutoReadOs 가 true 면 창(세션)마다 처음 접속에 성공했을 때 한 번 서버 OS 를 터미널과 별개의 채널로 읽는다(연결이 BackgroundRunner 일 때, SSH, D180).
+	// 메인 창에는 입력하지 않는다.
+	AutoReadOs bool
+	// OnOsRead 는 백그라운드 읽기의 결과다 (성공이면 오류 nil). nil 이면 부르지 않는다.
+	// 돌려준 글이 있으면 메인 창(터미널)에 안내 한 줄로 보인다 — 저장된 OS 와 달라졌을 때 알리는 데 쓴다(D180).
+	// 화면에 쓰는 것이고 셸에 입력하지 않는다.
+	OnOsRead func(info OsInfo, errRead error) string
 	// OnClose 는 세션을 닫을 때 한 번 부른다 (다이얼러가 들고 있던 계정 사본 지우기 등). nil 이면 부르지 않는다.
 	OnClose func()
 }

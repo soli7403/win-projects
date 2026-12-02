@@ -105,6 +105,8 @@ function demoData(lang, theme, cred) {
         baseHost(ID.web, {
           groupId: ID.gSvc, alias: 'web-01', host: '10.0.0.11', username: 'deploy', credentialId: cred.deploy, env: 'prod', tags: ['web'], favorite: true,
           lastUsedAt: now - 60_000, notes: tx.webNote, sort: 1,
+          // 창 제목 줄의 서버 OS(D178)가 "unknown" 대신 읽은 값으로 보이게.
+          os: { name: 'Ubuntu 24.04', detail: 'Ubuntu 24.04 LTS · Linux 6.8.0-45-generic x86_64', readAt: now - 3_600_000 },
           proxy: { type: 'command', host: '', port: 0, username: '', command: 'ssh -W %h:%p bastion.example.com' },
           forwards: [
             { id: randomUUID(), type: 'L', bindHost: '127.0.0.1', bindPort: 15432, destHost: 'db.internal', destPort: 5432 },
