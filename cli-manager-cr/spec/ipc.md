@@ -59,6 +59,7 @@
 | `session.xmodemCancel` | id | (D164) 진행 중인 XMODEM 전송 취소. 없으면 아무것도 안 함 |
 | `key.generate` | {name, type?: ed25519\|rsa, bits?: 3072\|4096, passphrase?} | (2026-11-28, D162) 키를 만들어 보관함에 `key` 계정으로 저장. 결과 `{cred: 계정 메타, publicKey, fingerprint}`. 이름이 비면 오류 (behavior/ssh-keys.md §1) |
 | `key.publicKey` | credId | (D162) 키 계정의 `{publicKey, fingerprint}`. 비밀번호 계정이면 오류 |
+| `key.matchFile` | credId | (2026-12-02, D169) 키 계정의 키와 **같은 키가 든 파일의 이름**을 `~/.ssh`(키 파일 선택 창이 여는 폴더)에서 찾아 돌려준다. 없으면 `""`. 비교 순서: 내용이 같은 파일(줄바꿈·앞뒤 공백 무시) → 공개 키 지문이 같은 개인 키 파일 → 지문이 같은 `.pub` 의 짝(`.pub` 을 뗀 이름) 파일. 64KB 넘는 파일, `known_hosts`·`authorized_keys`·`config`·`environment` 로 시작하는 이름, 하위 폴더는 보지 않는다. 비밀번호 계정이면 `""`, 보관함이 잠겨 있으면 오류 (ui/host-editor.md §1.2) |
 | `key.install` | sessionId, credId | (D162) 그 SSH 세션의 연결로 공개 키를 서버 `authorized_keys` 에 넣는다. 결과 `{status: added\|exists, fingerprint}`. SSH 가 아니면 오류 (ssh-keys.md §3) |
 | `session.ack` | id, 처리한 출력 묶음 수(정수) | 없음. 프런트가 `session.data` 묶음을 터미널에 다 쓴 뒤 보낸다(출력 흐름 제어, behavior/session.md §8). 모르는 id·넘치는 수는 무시 |
 | `local.shells` | | `[{path, label}]` (첫 항목이 기본) |

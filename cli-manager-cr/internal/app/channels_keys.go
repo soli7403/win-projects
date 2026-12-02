@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"os/user"
+	"path/filepath"
 	"strings"
 
 	"dariterm/internal/i18n"
@@ -85,6 +86,14 @@ func (pService *Service) registerKeys() {
 		}
 		return pService.publicKeyOf(szCredId)
 	})
+	pRouter.Handle("key.matchFile", func(slArgs []json.RawMessage) (any, error) {
+		szCredId, errArg := argString(slArgs, 0)
+		if errArg != nil {
+			return nil, errArg
+		}
+		szHome, _ := os.UserHomeDir()
+		return pService.matchKeyFile(szCredId, filepath.Join(szHome, ".ssh"))
+	})
 	pRouter.Handle("key.install", func(slArgs []json.RawMessage) (any, error) {
 		szSessionId, errArg := argString(slArgs, 0)
 		if errArg != nil {
@@ -116,6 +125,20 @@ func (pService *Service) registerKeys() {
 		}
 		return map[string]any{"status": szStatus, "fingerprint": pub.M_szFingerprint}, nil
 	})
+}
+
+// matchKeyFile 은 보관함 키 계정의 키와 같은 키가 든 파일을 szDir 에서 찾아 그 이름을 돌려준다 (D169).
+// 키 파일 선택 창(dialog.readKeyFile)이 여는 폴더와 같은 ~/.ssh 를 본다. 못 찾거나 키 계정이 아니면 "".
+// 보관함이 잠겨 있으면 오류(ErrLocked).
+func (pService *Service) matchKeyFile(szCredId string, szDir string) (string, error) {
+	pBody, errGet := pService.pVault.Get(szCredId)
+	if errGet != nil {
+		return "", errGet
+	}
+	if pBody == nil || strings.TrimSpace(pBody.M_szPrivateKey) == "" {
+		return "", nil
+	}
+	return sshconn.FindKeyFile(szDir, pBody.M_szPrivateKey, pBody.M_szPassphrase), nil
 }
 
 // publicKeyOf 는 보관함의 키 계정에서 공개 키 한 줄과 지문을 만든다. 주석은 만들 때와 같은 "사용자@컴퓨터" 다.

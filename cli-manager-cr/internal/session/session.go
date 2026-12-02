@@ -140,7 +140,7 @@ func (pSession *Session) connect() {
 		pSession.writeOutput(MsgConnecting(szTitle, szTarget))
 	}
 
-	conn, errDial := pSession.cfg.Dialer(pSession.writeOutput)
+	conn, errDial := pSession.cfg.Dialer(func(szText string) { pSession.writeOutput(DialNotice(szText)) })
 
 	pSession.mtxData.Lock()
 	if iGen == pSession.gen {

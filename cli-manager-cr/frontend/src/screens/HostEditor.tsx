@@ -1,5 +1,6 @@
 // 서버 편집 대화상자. 근거: spec/ui/host-editor.md §1.1~§1.6.
 import { useEffect, useRef, useState } from 'react';
+import { KeyRound } from 'lucide-react';
 import type { AuthType, CredMeta, EnvKind, Host, Protocol } from '../ipc/types';
 import { getBackend, errorMessage } from '../ipc/backend';
 import { useApp } from '../state/app';
@@ -13,7 +14,7 @@ import {
   fallbackAlias, isWslShell, JUMP_DIRECT, portAfterProtocolChange, serialDefaultsFor,
   SERIAL_DEFAULTS, splitBastionInput, splitHostInput, tmuxPlaceholder, validateHostForm, proxyTypeOf, type ProxyConf, type ProxyType, type SerialOpts,
 } from '../lib/hostForm';
-import { applyHost, buildHostFromForm } from '../lib/hostSave';
+import { applyHost, buildHostFromForm, credKeyFile, keyFileName } from '../lib/hostSave';
 import { ForwardsTable, JumpDirectCard, ProxyCard, SerialFields } from './HostEditorParts';
 import { LoginScriptTable } from './LoginScriptTable';
 import { TriggerRuleList } from './SettingsRules';
@@ -99,7 +100,10 @@ export function HostEditor({ hostId, groupId }: Props) {
   const [creds, setCreds] = useState<CredMeta[]>([]);
   const [password, setPassword] = useState('');
   const [privateKey, setPrivateKey] = useState('');
-  const [keyStatus, setKeyStatus] = useState('');
+  /** 이번에 [키 파일 선택]으로 불러온 파일의 이름과 그때의 내용(내용을 고치면 이름은 저장하지 않는다, D168). */
+  const [keyPick, setKeyPick] = useState<{ name: string; text: string } | null>(null);
+  /** 이름이 기록되지 않은 키 계정을 ~/.ssh 에서 찾은 결과(key.matchFile, D169). 어느 계정의 결과인지 함께 둔다(공유 계정을 바꿔 고를 수 있다, D170). */
+  const [keyMatch, setKeyMatch] = useState<{ credId: string; name: string } | null>(null);
   const [passphrase, setPassphrase] = useState('');
   const modeDecided = useRef(false);
 
@@ -226,7 +230,7 @@ export function HostEditor({ hostId, groupId }: Props) {
       if (!r) return;
       if (target === 'own') {
         setPrivateKey(r.text);
-        setKeyStatus(r.path);
+        setKeyPick({ name: keyFileName(r.path), text: r.text });
       } else {
         setJump((j) => ({ ...j, keyText: r.text, keyStatus: t('host.keyLoaded') }));
       }
@@ -285,6 +289,9 @@ export function HostEditor({ hostId, groupId }: Props) {
         sharedCredId,
         password,
         privateKey,
+        keyFile: accountMode === 'shared'
+          ? sharedKeyName
+          : keyPick && keyPick.text === privateKey ? keyPick.name : privateKey.trim() ? undefined : ownKeyName,
         passphrase,
         encoding: encoding as Host['encoding'],
         termType,
@@ -335,6 +342,29 @@ export function HostEditor({ hostId, groupId }: Props) {
     { value: '', label: t('host.defaultShell', { name: shells[0]?.label ?? t('host.defaultShellName') }) },
     ...shells.map((s) => ({ value: s.path, label: s.label })),
   ];
+  // 이 서버에 저장된 키가 있는지(D168): 연결된 계정이 키 계정일 때. 계정 목록을 아직 못 읽었으면 저장된 인증 방식으로 본다.
+  const origCred = creds.find((c) => c.id === original?.credentialId);
+  const savedKey = !!original?.credentialId && (origCred ? origCred.kind === 'key' : original?.authType === 'key');
+  // 키 계정의 파일 이름(D170): 이 서버의 keyFile → 같은 계정을 쓰는 다른 서버의 keyFile → ~/.ssh 에서 찾은 이름(D169).
+  const matchedFor = (credId: string | null | undefined) => (credId && keyMatch?.credId === credId && keyMatch.name) || undefined;
+  const ownKeyName = savedKey ? original?.keyFile || credKeyFile(hosts, original?.credentialId) || matchedFor(original?.credentialId) : undefined;
+  const sharedCred = accountMode === 'shared' ? creds.find((c) => c.id === sharedCredId) : undefined;
+  const sharedIsKey = sharedCred?.kind === 'key';
+  const sharedKeyName = sharedIsKey ? credKeyFile(hosts, sharedCredId) || matchedFor(sharedCredId) : undefined;
+  // 이름을 모르는 키 계정이면 보관함의 키와 같은 파일을 ~/.ssh 에서 찾는다(D169·D170). 보관함이 잠기면 묻지 않는다.
+  const matchCredId = !vaultOpen
+    ? null
+    : accountMode === 'shared'
+      ? (sharedIsKey && !credKeyFile(hosts, sharedCredId) ? sharedCredId : null)
+      : (savedKey && !original?.keyFile && !credKeyFile(hosts, original?.credentialId) ? original?.credentialId ?? null : null);
+  useEffect(() => {
+    if (!matchCredId) return;
+    let live = true;
+    void getBackend().invoke<string>('key.matchFile', [matchCredId])
+      .then((name) => { if (live) setKeyMatch(name ? { credId: matchCredId, name } : null); })
+      .catch(() => undefined);
+    return () => { live = false; };
+  }, [matchCredId]);
   const credOptions = creds.map((c) => ({ value: c.id, label: `${c.name}${c.username ? ` (${c.username})` : ''} · ${c.kind === 'key' ? t('cred.key') : t('cred.password')}` }));
 
   return (
@@ -459,6 +489,14 @@ export function HostEditor({ hostId, groupId }: Props) {
                   <option value="">{t('host.choose')}</option>
                   {credOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                 </select>
+                {/* 고른 키 계정의 파일 이름(D170). 모르면 기록하는 방법을 안내한다. */}
+                {authType === 'key' && sharedIsKey && (
+                  <div style={{ marginTop: 6 }}>
+                    {sharedKeyName
+                      ? <KeyFileStatus picked={null} pasted={false} saved savedName={sharedKeyName} />
+                      : <div className="faint small" data-testid="key-file-hint">{t('host.keySharedUnknown')}</div>}
+                  </div>
+                )}
               </Field>
             )}
             {accountMode === 'own' && authType === 'password' && (
@@ -474,8 +512,17 @@ export function HostEditor({ hostId, groupId }: Props) {
                 <Field label={t('host.keyFile')}>
                   <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
                     <button type="button" className="btn small-btn" onClick={() => void pickKey('own')}>{t('host.pickKey')}</button>
-                    <span className="faint small">{keyStatus || (original?.credentialId ? t('host.keyInUse') : t('host.noKey'))}</span>
+                    <KeyFileStatus
+                      picked={keyPick && keyPick.text === privateKey ? keyPick.name : null}
+                      pasted={!!privateKey.trim()}
+                      saved={savedKey}
+                      savedName={ownKeyName}
+                    />
                   </div>
+                  {/* 저장된 키인데 파일 이름을 모르면(기능 전에 저장, ~/.ssh 에도 없음) 기록하는 방법을 안내한다(D170). */}
+                  {savedKey && !ownKeyName && !privateKey.trim() && (
+                    <div className="faint small" data-testid="key-file-hint" style={{ marginTop: 6 }}>{t('host.keyOwnUnknown')}</div>
+                  )}
                 </Field>
                 <Field label={t('host.keyPaste')} help={t('host.keyPasteHelp')}>
                   <textarea className="input mono" rows={4} style={{ height: 'auto', padding: 8 }} placeholder="-----BEGIN OPENSSH PRIVATE KEY-----" value={privateKey} onChange={(e) => setPrivateKey(e.target.value)} />
@@ -633,5 +680,36 @@ export function HostEditor({ hostId, groupId }: Props) {
         )}
       </div>
     </Modal>
+  );
+}
+
+/**
+ * [키 파일 선택] 옆의 상태(spec/ui/host-editor.md §1.2, D168). 위에서부터 먼저 맞는 하나:
+ * 이번에 고른 파일 → 붙여 넣은 키 → 저장된 키(파일 이름이 있으면 이름) → 키 없음.
+ */
+export function KeyFileStatus({ picked, pasted, saved, savedName }: { picked: string | null; pasted: boolean; saved: boolean; savedName?: string }) {
+  let text: string;
+  let named = false;
+  if (picked) {
+    text = t('host.keyPicked', { name: picked });
+    named = true;
+  } else if (pasted) {
+    text = t('host.keyPasted');
+  } else if (saved && savedName) {
+    text = t('host.keySavedName', { name: savedName });
+    named = true;
+  } else {
+    text = saved ? t('host.keyInUse') : t('host.noKey');
+  }
+  return (
+    <span
+      className={named ? 'small' : 'faint small'}
+      data-testid="key-file-status"
+      title={text}
+      style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+    >
+      {named && <KeyRound size={13} style={{ flex: 'none' }} aria-hidden />}
+      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{text}</span>
+    </span>
   );
 }

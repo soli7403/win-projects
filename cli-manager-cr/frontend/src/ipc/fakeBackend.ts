@@ -264,6 +264,7 @@ export function createFakeBackend(): Backend {
       const kind = i.type === 'rsa' ? 'ssh-rsa' : 'ssh-ed25519';
       return { cred: { ...meta }, publicKey: `${kind} AAAAC3NzaC1lZDI1NTE5AAAAIFAKEKEYFORTESTS user@pc`, fingerprint: 'SHA256:fakeFingerprintForTests' };
     },
+    'key.matchFile': () => '',
     'key.publicKey': () => ({ publicKey: 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFAKEKEYFORTESTS user@pc', fingerprint: 'SHA256:fakeFingerprintForTests' }),
     'key.install': () => ({ status: 'added', fingerprint: 'SHA256:fakeFingerprintForTests' }),
     // 시리얼 도구(D163·D164): 화면 확인용으로 상태만 바꾼다.

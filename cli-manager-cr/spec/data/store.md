@@ -42,6 +42,7 @@
 | username | 문자열 | |
 | authType | `password` `key` `agent` `ask` | 새 서버 기본 `password` |
 | credentialId | 문자열 또는 null(선택) | 볼트 항목 id |
+| keyFile | 문자열(선택) | (2026-12-02, D168) 이 서버 전용 키를 불러온 **파일 이름**(경로 없이, 예: `id_ed25519`). 표시용(ui/host-editor.md §1.2)이고 접속에는 쓰지 않는다 — 키 내용은 볼트에만 있다. 인증이 `key` 일 때만 둔다 — 이 서버 전용 계정이면 고른 파일, 저장된 계정 사용(공유)이면 그 계정의 파일 이름(같은 계정을 쓰는 다른 서버의 `keyFile` 또는 `~/.ssh` 에서 찾은 이름, 2026-12-02 D170). 붙여 넣은 키·다른 인증이면 없다. 계정의 파일 이름은 따로 저장하지 않고 이 필드들에서 모은다(볼트 형식은 원래 앱 호환이라 그대로) |
 | jumpHostId | 문자열 또는 null(선택) | 점프 호스트 서버 id. 값이 `direct` 이면 jumpDirect 사용 |
 | jumpDirect | 객체(선택) | host, port, username, authType(`password`/`key`), credentialId(선택) |
 | agentForward | 불리언(선택) | SSH 에이전트 전달(2026-11-23, D111). 없으면 끔. SSH 만 쓴다 |

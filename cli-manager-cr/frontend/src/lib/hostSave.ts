@@ -25,6 +25,12 @@ export interface SaveInput {
   sharedCredId: string | null;
   password: string;
   privateKey: string;
+  /**
+   * privateKey 를 [키 파일 선택]으로 불러왔고 그 뒤 고치지 않았으면 그 파일 이름(D168). 붙여 넣었거나 고쳤으면 비운다.
+   * 새 키 없이 저장된 키를 그대로 쓸 때는 ~/.ssh 에서 찾은 같은 키의 파일 이름(key.matchFile, D169) — 원래 이름이 없을 때만 쓰인다.
+   * 저장된 계정 사용(공유)이면 고른 키 계정의 파일 이름(다른 서버의 keyFile 또는 ~/.ssh 에서 찾은 이름, D170).
+   */
+  keyFile?: string;
   passphrase: string;
   encoding: Host['encoding'];
   termType: string;
@@ -64,6 +70,35 @@ async function saveAccount(
   return meta.id;
 }
 
+/** 파일 경로에서 파일 이름만(Windows `\`·`/` 모두). 키 파일 표시용(D168). */
+export function keyFileName(path: string): string {
+  const parts = path.split(/[\\/]/);
+  return parts[parts.length - 1] ?? '';
+}
+
+/**
+ * 키 계정의 파일 이름(D170): 그 계정을 쓰는 서버 중 keyFile 이 있는 첫 서버의 값. 없으면 undefined.
+ * 계정은 볼트에 있고 볼트 형식은 바꾸지 않으므로(원래 앱과 호환), 이름은 서버 항목에서 모은다.
+ */
+export function credKeyFile(hosts: readonly Host[], credId: string | null | undefined): string | undefined {
+  if (!credId) return undefined;
+  return hosts.find((h) => h.credentialId === credId && h.keyFile)?.keyFile;
+}
+
+/**
+ * 저장할 keyFile(D168·D170): SSH·텔넷의 키 파일 인증일 때만 남긴다.
+ * 저장된 계정 사용(공유)이면 그 계정의 파일 이름(호출한 쪽이 keyFile 로 넘김, D170).
+ * 이 서버 전용이면: 새 키를 저장했으면 그 키를 불러온 파일 이름(붙여 넣었으면 없음), 새 키 없이 같은 계정을 계속 쓰면 원래 값.
+ */
+function keyFileAfterSave(i: SaveInput, newKeySaved: boolean, credentialId: string | null): string | undefined {
+  const isNet = i.protocol === 'ssh' || i.protocol === 'telnet';
+  if (!isNet || i.authType !== 'key' || !credentialId) return undefined;
+  if (i.accountMode === 'shared') return i.keyFile?.trim() || undefined;
+  if (newKeySaved) return i.keyFile?.trim() || undefined;
+  if (credentialId !== (i.original?.credentialId ?? null)) return undefined;
+  return i.original?.keyFile || i.keyFile?.trim() || undefined;
+}
+
 /** 저장을 수행하고 새 서버 객체를 돌려준다. 호출한 쪽이 목록 반영·대화상자 닫기를 맡는다. */
 export async function buildHostFromForm(i: SaveInput): Promise<Host> {
   const isNet = i.protocol === 'ssh' || i.protocol === 'telnet';
@@ -92,6 +127,7 @@ export async function buildHostFromForm(i: SaveInput): Promise<Host> {
   // 매번 묻기는 저장된 계정 연결을 끊는다(§1.5 6번). 에이전트는 기존 연결 유지.
   if (isNet && i.authType === 'ask') credentialId = null;
   if (!isNet) credentialId = null;
+  const keyFile = keyFileAfterSave(i, !!ownSecret, credentialId);
 
   // 2) 점프 호스트(SSH 만, §1.5 7번).
   let jumpHostId: string | null = null;
@@ -172,6 +208,7 @@ export async function buildHostFromForm(i: SaveInput): Promise<Host> {
     username: isNet ? trimmedUser : '',
     authType: isNet ? i.authType : 'ask',
     credentialId,
+    keyFile,
     jumpHostId,
     jumpDirect,
     proxy,

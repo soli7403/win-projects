@@ -79,6 +79,10 @@ func (pService *Service) sshDialer(record hostRecord) (session.Dialer, func()) {
 			return nil, errConnect
 		}
 		creds.remember(tgt)
+		// 물은 비밀번호 저장·접속 시각은 셸을 열기 전에 한다: 그 안내가 서버의 첫 출력(로그인 안내 등)과 섞이지 않게 (D173).
+		if allowSave {
+			pService.afterSshLogin(record, conn, notify)
+		}
 		shell, errShell := sshconn.OpenShellWith(conn, record.M_szTermType, 120, 32,
 			sshconn.ShellOptions{AgentForward: record.M_bAgentForward, Notice: notify})
 		if errShell != nil {
@@ -92,9 +96,6 @@ func (pService *Service) sshDialer(record hostRecord) (session.Dialer, func()) {
 			notify(szBlock)
 		}
 		conn.StartKeepalive(record.M_iKeepaliveSec, func() { _ = sess.Close() })
-		if allowSave {
-			pService.afterSshLogin(record, conn, notify)
-		}
 		return sess, nil
 	}
 	return dial, creds.clear
@@ -292,35 +293,100 @@ func forwardsOf(record hostRecord) []sshconn.Forward {
 // afterSshLogin 은 인증 성공 뒤 처리다: 입력한 비밀번호 저장, 서버 접속 시각 갱신 (protocols.md §2.2, session.md §5).
 func (pService *Service) afterSshLogin(record hostRecord, conn *sshconn.Conn, notify func(string)) {
 	if conn.Asked.Asked && conn.Asked.Save && pService.pVault.Status().M_bUnlocked {
-		if pService.saveCredentialForHost(record, conn) {
-			notify(i18n.T("be.ssh.pwSaved"))
+		if szNotice := pService.saveAskedPassword(record, conn.Username, conn.Asked.Password); szNotice != "" {
+			notify(szNotice)
 		}
 	}
 	pService.patchHost(record.M_szId, map[string]any{"lastUsedAt": time.Now().UnixMilli()})
 }
 
-// saveCredentialForHost 는 서버 별칭 이름의 비밀번호 항목을 만들거나 갱신하고 서버에 연결한다.
-func (pService *Service) saveCredentialForHost(record hostRecord, conn *sshconn.Conn) bool {
-	szPassword := conn.Asked.Password
+// saveAskedPassword 는 접속 때 물어 입력한 비밀번호를 "저장"으로 골랐을 때 보관함에 넣고, 터미널에 보일 안내를 돌려준다 (D172).
+// 서버에 연결된 계정을 함부로 덮어쓰지 않는다 — 전에는 그 계정의 id 로 kind=password·이름=별칭을 저장해,
+// 키 계정이나 여러 서버가 함께 쓰는 공통 계정이 이 서버의 비밀번호 계정으로 바뀌었다.
+//   - 연결된 계정이 키 계정: 저장하지 않는다(키·서버 설정 그대로). 공개 키 등록을 안내한다.
+//   - 연결된 계정이 다른 서버도 쓰는 비밀번호 계정: 그 계정은 그대로 두고, 이 서버 전용 계정을 새로 만들어 연결한다.
+//   - 연결된 계정이 이 서버만 쓰는 비밀번호 계정: 그 계정을 갱신한다(전과 같음).
+//   - 연결된 계정이 없거나 보관함에 없음: 새 계정을 만들어 연결한다.
+func (pService *Service) saveAskedPassword(record hostRecord, szUsername string, szPassword string) string {
+	var pCurrent *vault.CredMeta
+	if record.M_szCredentialId != "" {
+		for _, meta := range pService.pVault.List() {
+			if meta.M_szId == record.M_szCredentialId {
+				metaCopy := meta
+				pCurrent = &metaCopy
+				break
+			}
+		}
+	}
+	if pCurrent != nil && pCurrent.M_szKind == "key" {
+		return i18n.T("be.ssh.pwNotSavedKey", "name", pCurrent.M_szName)
+	}
+	szReuseId := ""
+	bShared := false
+	if pCurrent != nil {
+		bShared = pService.credUsedByOthers(pCurrent.M_szId, record.M_szId)
+		if !bShared {
+			szReuseId = pCurrent.M_szId
+		}
+	}
+	szName := record.M_szAlias
+	if szReuseId == "" && pService.credNameTaken(szName) {
+		szName = i18n.T("be.ssh.pwOwnName", "alias", record.M_szAlias)
+	}
 	meta, errSave := pService.pVault.Save(vault.SaveInput{
-		M_szId:        record.M_szCredentialId,
-		M_szName:      record.M_szAlias,
+		M_szId:        szReuseId,
+		M_szName:      szName,
 		M_szKind:      "password",
-		M_pszUsername: strPtrApp(conn.Username),
+		M_pszUsername: strPtrApp(szUsername),
 		M_pszPassword: strPtrApp(szPassword),
 	})
 	if errSave != nil {
-		return false
+		return ""
 	}
 	fields := map[string]any{"credentialId": meta.M_szId}
 	if record.M_szUsername == "" {
-		fields["username"] = conn.Username
+		fields["username"] = szUsername
 	}
-	if record.M_szAuthType == "ask" || record.M_szAuthType == "" {
+	if record.M_szAuthType == "ask" || record.M_szAuthType == "" || record.M_szAuthType == "key" {
 		fields["authType"] = "password"
 	}
 	pService.patchHost(record.M_szId, fields)
-	return true
+	if bShared {
+		return i18n.T("be.ssh.pwSavedOwn", "name", pCurrent.M_szName)
+	}
+	return i18n.T("be.ssh.pwSaved")
+}
+
+// credUsedByOthers 는 szHostId 가 아닌 다른 서버가 이 계정을 쓰는지 본다(서버 계정·경유 서버 계정·프록시 계정).
+func (pService *Service) credUsedByOthers(szCredId string, szHostId string) bool {
+	slHosts, errHosts := loadMapArray(pService, "hosts")
+	if errHosts != nil {
+		return true // 모르면 공유로 보고 덮어쓰지 않는다
+	}
+	for _, mapHost := range slHosts {
+		if mapHost["id"] == szHostId {
+			continue
+		}
+		if mapHost["credentialId"] == szCredId {
+			return true
+		}
+		for _, szSub := range []string{"jumpDirect", "proxy"} {
+			if mapSub, bOk := mapHost[szSub].(map[string]any); bOk && mapSub["credentialId"] == szCredId {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// credNameTaken 은 같은 이름의 계정이 이미 있는지 본다(새 계정 이름이 공통 계정과 겹치지 않게).
+func (pService *Service) credNameTaken(szName string) bool {
+	for _, meta := range pService.pVault.List() {
+		if meta.M_szName == szName {
+			return true
+		}
+	}
+	return false
 }
 
 func strPtrApp(szValue string) *string {

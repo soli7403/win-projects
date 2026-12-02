@@ -36,6 +36,16 @@ func notice(szColor string, szText string) string {
 	return szColor + "● " + szText + G_cszColorReset + "\r\n"
 }
 
+// DialNotice 는 접속 중(Dialer) 안내 한 줄을 터미널에 쓸 모양으로 만든다 (D173).
+// 이미 줄바꿈으로 끝나는 꾸민 글(MsgForwards 등)은 그대로, 아니면 "● " + 정보 색 + 줄바꿈으로 감싼다.
+// 전에는 꾸미지 않은 글이 줄바꿈 없이 그대로 나가, 뒤따르는 서버 출력(CR 로 줄 처음으로 돌아감)이 덮어써 긴 안내가 잘렸다.
+func DialNotice(szText string) string {
+	if szText == "" || strings.HasSuffix(szText, "\n") {
+		return szText
+	}
+	return notice(G_cszColorInfo, szText)
+}
+
 // MsgConnecting 은 접속 시작 안내다 (로컬 제외).
 func MsgConnecting(szTitle string, szTarget string) string {
 	return notice(G_cszColorInfo, i18n.T("be.session.connecting", "title", szTitle, "target", szTarget))

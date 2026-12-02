@@ -46,6 +46,8 @@ export interface Host {
   username: string;
   authType: AuthType;
   credentialId?: string | null;
+  /** 이 서버 전용 키를 불러온 파일의 이름(경로 없이, 표시용, store.md §3 keyFile, D168). 키 내용은 볼트에만 있다. */
+  keyFile?: string;
   jumpHostId?: string | null;
   jumpDirect?: unknown;
   /** 프록시 경유 설정(store.md §3 proxy). 없으면 바로 연결. */

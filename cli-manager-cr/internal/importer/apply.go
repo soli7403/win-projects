@@ -153,6 +153,14 @@ func ApplyCandidates(slCands []Candidate, szFolderName string, slGroups []map[st
 	return out, nil
 }
 
+// keyFileBase 는 키 파일 경로에서 파일 이름만 돌려준다 (D168). 가져온 경로는 다른 OS 형식일 수 있어 `\` 와 `/` 를 모두 나눔표로 본다.
+func keyFileBase(szPath string) string {
+	if iSep := strings.LastIndexAny(szPath, `\/`); iSep >= 0 {
+		return szPath[iSep+1:]
+	}
+	return szPath
+}
+
 // findChildGroup 은 부모(빈 문자열이면 최상위) 아래 이름이 같은 폴더 id 를 찾는다.
 func findChildGroup(slGroups []map[string]any, szParentId string, szName string) string {
 	if szParentId == "" {
@@ -262,6 +270,7 @@ func buildHost(cand Candidate, szGroupId string, iSort int, keys KeyStore, pResu
 	host := cand.M_host
 	szAuth := host.M_szAuthType
 	var pszCredId any
+	szKeyFileName := "" // 키를 볼트에 넣었으면 그 파일 이름 (서버의 keyFile, 표시용, D168)
 	if cand.M_szKeyFile != "" {
 		bKey, errRead := os.ReadFile(cand.M_szKeyFile)
 		if errRead != nil {
@@ -272,6 +281,7 @@ func buildHost(cand Candidate, szGroupId string, iSort int, keys KeyStore, pResu
 				return nil, "", errSave
 			}
 			pszCredId = szCred
+			szKeyFileName = keyFileBase(cand.M_szKeyFile)
 			szAuth = "key"
 			pResult.M_iKeys++
 		}
@@ -345,6 +355,9 @@ func buildHost(cand Candidate, szGroupId string, iSort int, keys KeyStore, pResu
 		"local":        nil,
 		"favorite":     false,
 		"sort":         iSort,
+	}
+	if szKeyFileName != "" {
+		mapHost["keyFile"] = szKeyFileName
 	}
 	if host.M_szStartupCommand != "" {
 		mapHost["startupCommand"] = host.M_szStartupCommand
