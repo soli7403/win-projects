@@ -203,6 +203,16 @@ In the right-click menu of a serial pane (while connected).
    - [Move terminal to this folder]: `cd` to the folder you are viewing
 3. **Server-to-server copy**: drag files from one server tab to another; progress appears in the copy list at the bottom.
 4. While transferring, files are written under a temporary name `name.dtpart-xxxxxxxx` and renamed when done, so an interrupted transfer leaves the original file intact.
+5. **[Cancel]** in the transfer list stops an upload or download. The temporary file is deleted and the remaining files started with it are not sent.
+
+### Resuming a transfer
+If the connection drops during a transfer, the temporary file (`.dtpart-`) is kept. **Send the same file to the same place again** and a dialog asks what to do.
+
+- **[Resume]**: continues from where it stopped. The end of the partial file is first compared with the source; if it differs, the transfer starts over.
+- **[Delete and start over]**: deletes the partial file and sends everything again.
+- A resumed file is checked against the source (checksum) when it finishes. If it differs, the transfer fails and the received file is deleted.
+- If the server cannot calculate a checksum (SFTP-only accounts and the like), you are asked whether to verify. Verifying reads the whole file again, so it takes time.
+- If the partial file is 1 MB or smaller, or the source has changed, the transfer starts over without asking. Server-to-server copies are not resumed.
 
 ## ZMODEM (sz · rz) {#zmodem}
 

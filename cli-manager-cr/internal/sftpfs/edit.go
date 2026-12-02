@@ -39,7 +39,7 @@ func (pService *Service) StartEdit(szRemote string, fnOpen func(string) error, f
 	}
 	szName := pService.be.Base(szRemote)
 	szLocal := filepath.Join(szDir, szName)
-	if errDown := pService.downloadFile(szRemote, szLocal, func(int64) {}); errDown != nil {
+	if errDown := copyPlain(pService.be, szRemote, privateLocal{}, szLocal); errDown != nil {
 		return "", errDown
 	}
 	tStart, errMod := pService.Fs.modTimeOf(szRemote)
@@ -79,7 +79,7 @@ func (pService *Service) watchEdit(watch *EditWatch, fnToast func(string, string
 		}
 		tSeen = info.ModTime()
 		time.Sleep(G_cdurEditSettle)
-		errUp := pService.uploadFile(watch.szLocal, watch.szRemote, func(int64) {})
+		errUp := copyPlain(LocalBackend{}, watch.szLocal, pService.be, watch.szRemote)
 		if errUp != nil {
 			fnToast("error", i18n.T("be.edit.uploadFailed", "error", errUp.Error()))
 			continue

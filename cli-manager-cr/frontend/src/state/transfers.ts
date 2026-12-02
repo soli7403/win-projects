@@ -10,6 +10,8 @@ export interface TransferInfo {
   total: number;
   /** 진행 중·대기 중·완료·오류·취소 등. 진행 중·대기 중이 아닌 것을 "지우기"로 지운다. */
   state: string;
+  /** verify = 이어 보낸 파일을 확인하는 중(D176). */
+  phase?: string;
   error?: string;
   remotePath: string;
   localPath?: string;

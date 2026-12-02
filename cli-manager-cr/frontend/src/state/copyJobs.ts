@@ -18,7 +18,7 @@ export interface CopyJob {
   /** 서버 → 서버면 받기 + 올리기 합(원본 크기의 2배) */
   total: number;
   relay: boolean;
-  phase: 'scan' | 'download' | 'upload' | 'copy';
+  phase: 'scan' | 'download' | 'upload' | 'copy' | 'verify';
   state: 'queued' | 'running' | 'done' | 'error' | 'canceled';
   error?: string;
   startedAt: number;

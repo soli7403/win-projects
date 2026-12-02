@@ -1,14 +1,14 @@
 // SFTP 탭: 포커스 세션 대상, 상태 안내, 도구 막대, 목록, 끌어 놓기, 전송 목록.
 // 근거: spec/ui/sftp-snippets.md §2.1~§2.6, spec/protocols.md §3.
 import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
-import { AlertCircle, ArrowDown, ArrowUp, ArrowUpFromLine, Check, CircleAlert, FolderPlus, FolderTree, House, RefreshCw, SquareTerminal, Upload, X } from 'lucide-react';
+import { AlertCircle, ArrowDown, ArrowUp, ArrowUpFromLine, Ban, Check, CircleAlert, FolderPlus, FolderTree, House, RefreshCw, SquareTerminal, Upload, X } from 'lucide-react';
 import { useWorkspace, type SessionEntry } from '../state/workspace';
 import { findPane } from '../lib/layout';
 import { formatBytes, transferPercent } from '../lib/sftpPath';
 import { DEFAULT_SORT, nextSort, sortEntries, type SortKey, type SortState } from '../lib/sftpSort';
 import { useCopyJobs } from '../state/copyJobs';
 import { lastDir, isFileDrag, startFileDrag, dropFiles } from './fileDrag';
-import { useTransfers, type TransferInfo } from '../state/transfers';
+import { isActiveTransfer, useTransfers, type TransferInfo } from '../state/transfers';
 import { SftpList } from './SftpList';
 import * as ops from './sftpOps';
 import type { Entry } from './sftpOps';
@@ -363,6 +363,8 @@ function TransferBox({ items }: { items: TransferInfo[] }) {
           const pct = transferPercent(t.bytes, t.total, t.state);
           const done = t.state === 'done';
           const error = t.state === 'error';
+          const canceled = t.state === 'canceled';
+          const active = isActiveTransfer(t);
           return (
             <div key={t.id} className="tr-row" title={error ? t.error : t.remotePath}>
               <div className="tr-line">
@@ -370,11 +372,17 @@ function TransferBox({ items }: { items: TransferInfo[] }) {
                 <span className="name">{t.name}</span>
                 {done && <Check size={13} color="var(--ok)" aria-label={tr('cj.doneAria')} />}
                 {error && <AlertCircle size={13} color="var(--danger)" aria-label={tr('common.error')} />}
-                {!done && !error && <span className="pct">{pct}%</span>}
+                {canceled && <span className="pct"><Ban size={12} aria-hidden /> {tr('cj.canceled')}</span>}
+                {active && <span className="pct">{t.phase === 'verify' ? tr('sftp.verifying') : `${pct}%`}</span>}
                 <span className="size">{formatBytes(t.total)}</span>
+                {active && (
+                  <button className="btn small-btn tr-cancel" title={tr('common.cancel')} onClick={() => ops.cancelTransfer(t.id)}>
+                    {tr('common.cancel')}
+                  </button>
+                )}
               </div>
               <div className={`tr-bar${done ? ' done' : error ? ' error' : ''}`}>
-                <div style={{ width: `${done ? 100 : error ? 100 : pct}%` }} />
+                <div style={{ width: `${done ? 100 : error ? 100 : canceled ? 0 : pct}%` }} />
               </div>
             </div>
           );

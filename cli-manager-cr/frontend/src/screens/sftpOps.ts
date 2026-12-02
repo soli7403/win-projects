@@ -83,6 +83,11 @@ export async function uploadLocal(sid: string, dir: string, localPaths: string[]
   }
 }
 
+/** 전송 목록의 전송 하나를 취소한다(D176). 쓰던 임시 파일은 지워지고, 같이 시작한 남은 파일도 시작하지 않는다. */
+export function cancelTransfer(transferId: string): void {
+  void getBackend().invoke('sftp.cancelTransfer', [transferId]).catch(() => undefined);
+}
+
 /** 다운로드: 폴더 선택 대화상자(백엔드) 후 저장. 취소면 아무 토스트도 없다. */
 export async function downloadPaths(sid: string, paths: string[], local = false): Promise<void> {
   try {

@@ -124,8 +124,8 @@ func TestQueueEmitsDoneInOrder(t *testing.T) {
 		}
 	}
 	q := NewQueue("s", emit)
-	chA := q.enqueue(&Transfer{M_szName: "a"}, func(report func(int64)) error { return nil })
-	chB := q.enqueue(&Transfer{M_szName: "b"}, func(report func(int64)) error { return nil })
+	chA := q.enqueue(&Transfer{M_szName: "a"}, func(pCtl *jobCtl) error { return nil })
+	chB := q.enqueue(&Transfer{M_szName: "b"}, func(pCtl *jobCtl) error { return nil })
 	<-chA
 	<-chB
 	mtxEmit.Lock()

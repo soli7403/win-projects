@@ -63,7 +63,7 @@ type Fs struct {
 
 // NewFs 는 연결된 sftp 클라이언트를 감싼다.
 func NewFs(client *sftp.Client) *Fs {
-	return &Fs{be: sftpBackend{client: client}}
+	return &Fs{be: sftpBackend{client: client, pHash: &remoteHash{}}}
 }
 
 // NewLocalFs 는 이 PC 파일시스템 탐색기다. szStart 는 처음 여는 폴더(비거나 없으면 홈).

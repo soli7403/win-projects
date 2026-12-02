@@ -8,7 +8,9 @@ export type UiRequest =
   | { requestId: string; kind: 'password'; sessionTitle: string; prompt: string; username: string; allowSave: boolean; failed?: boolean }
   | { requestId: string; kind: 'keyboard'; sessionTitle: string; name: string; instructions: string; prompts: { prompt: string; echo: boolean }[] }
   | { requestId: string; kind: 'passphrase'; sessionTitle: string }
-  | { requestId: string; kind: 'username'; sessionTitle: string };
+  | { requestId: string; kind: 'username'; sessionTitle: string }
+  /** 이어 보내기(D176): resume = 남은 파일을 이을지, verify = 서버가 checksum 을 못 구할 때 다시 읽어 확인할지. 크기는 바이트. */
+  | { requestId: string; kind: 'resume' | 'verify'; sessionTitle: string; name: string; srcSize: number; dstSize: number; multi: boolean };
 
 interface RequestState {
   queue: UiRequest[];

@@ -26,6 +26,9 @@ type Backend interface {
 	OpenRead(szPath string) (io.ReadCloser, error)
 	// OpenWrite 는 파일을 새로 만들거나 비우고 쓴다.
 	OpenWrite(szPath string) (io.WriteCloser, error)
+	// OpenReadAt 은 i64Off 바이트부터 읽는다. OpenWriteAt 은 이미 있는 파일을 비우지 않고 i64Off 부터 쓴다 (이어 보내기, D176).
+	OpenReadAt(szPath string, i64Off int64) (io.ReadCloser, error)
+	OpenWriteAt(szPath string, i64Off int64) (io.WriteCloser, error)
 	Mkdir(szPath string) error
 	MkdirAll(szPath string) error
 	Rename(szOld string, szNew string) error
@@ -46,6 +49,8 @@ type Backend interface {
 // sftpBackend 는 SFTP 클라이언트 위의 Backend 다.
 type sftpBackend struct {
 	client *sftp.Client
+	// pHash 는 서버에서 checksum 을 계산하는 창구다 (이어 보내기 확인, D176). 값 복사본들이 같은 것을 가리킨다.
+	pHash *remoteHash
 }
 
 func (be sftpBackend) IsLocal() bool                           { return false }
@@ -61,6 +66,28 @@ func (be sftpBackend) OpenRead(szPath string) (io.ReadCloser, error) {
 }
 func (be sftpBackend) OpenWrite(szPath string) (io.WriteCloser, error) {
 	return be.client.OpenFile(szPath, os.O_WRONLY|os.O_CREATE|os.O_TRUNC)
+}
+func (be sftpBackend) OpenReadAt(szPath string, i64Off int64) (io.ReadCloser, error) {
+	file, errOpen := be.client.Open(szPath)
+	if errOpen != nil {
+		return nil, errOpen
+	}
+	if _, errSeek := file.Seek(i64Off, io.SeekStart); errSeek != nil {
+		_ = file.Close()
+		return nil, errSeek
+	}
+	return file, nil
+}
+func (be sftpBackend) OpenWriteAt(szPath string, i64Off int64) (io.WriteCloser, error) {
+	file, errOpen := be.client.OpenFile(szPath, os.O_WRONLY)
+	if errOpen != nil {
+		return nil, errOpen
+	}
+	if _, errSeek := file.Seek(i64Off, io.SeekStart); errSeek != nil {
+		_ = file.Close()
+		return nil, errSeek
+	}
+	return file, nil
 }
 func (be sftpBackend) Mkdir(szPath string) error               { return be.client.Mkdir(szPath) }
 func (be sftpBackend) MkdirAll(szPath string) error            { return be.client.MkdirAll(szPath) }
@@ -138,6 +165,25 @@ func (LocalBackend) ReadDir(szPath string) ([]fs.FileInfo, error) {
 func (LocalBackend) OpenRead(szPath string) (io.ReadCloser, error) { return os.Open(szPath) }
 func (LocalBackend) OpenWrite(szPath string) (io.WriteCloser, error) {
 	return os.OpenFile(szPath, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o644)
+}
+func (LocalBackend) OpenReadAt(szPath string, i64Off int64) (io.ReadCloser, error) {
+	return openLocalAt(szPath, os.O_RDONLY, i64Off)
+}
+func (LocalBackend) OpenWriteAt(szPath string, i64Off int64) (io.WriteCloser, error) {
+	return openLocalAt(szPath, os.O_WRONLY, i64Off)
+}
+
+// openLocalAt 은 이미 있는 이 PC 파일을 열고 i64Off 로 옮긴다.
+func openLocalAt(szPath string, iFlag int, i64Off int64) (*os.File, error) {
+	file, errOpen := os.OpenFile(szPath, iFlag, 0)
+	if errOpen != nil {
+		return nil, errOpen
+	}
+	if _, errSeek := file.Seek(i64Off, io.SeekStart); errSeek != nil {
+		_ = file.Close()
+		return nil, errSeek
+	}
+	return file, nil
 }
 func (LocalBackend) Mkdir(szPath string) error                   { return os.Mkdir(szPath, 0o755) }
 func (LocalBackend) MkdirAll(szPath string) error                { return os.MkdirAll(szPath, 0o755) }

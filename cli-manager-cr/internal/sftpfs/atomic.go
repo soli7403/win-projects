@@ -12,6 +12,8 @@ import (
 
 // 임시 이름으로 쓰고, 다 쓰면 대상 이름으로 바꾸는 파일 쓰기 (spec/protocols.md §3 "파일 쓰기", D104).
 // 전송이 중간에 끊기거나 취소돼도 대상 이름의 파일은 잘리지 않는다.
+// 파일 올리기·받기·끌어 놓기 복사는 끊겼을 때 임시 파일을 남겨 이어 보낸다 (resume.go, D176).
+// 이 파일의 writeReplace 는 이어 보내지 않는 쓰기(붙여넣기 이미지, 서버 → 서버 복사의 두 구간)에 쓴다.
 
 // G_cszPartMark 는 쓰는 중인 임시 파일 이름의 표시다: "<대상 이름>.dtpart-<8자리 16진>".
 const G_cszPartMark = ".dtpart-"
@@ -36,16 +38,21 @@ func IsPartName(szName string) bool {
 	return true
 }
 
-// partPath 는 szPath 와 같은 폴더의 임시 파일 경로를 만든다.
-func partPath(be Backend, szPath string) string {
+// partStem 은 임시 이름에 넣는 대상 이름이다 (길면 글자가 깨지지 않게 잘라 G_ciPartStemMax 바이트 이하로).
+func partStem(be Backend, szPath string) string {
 	szName := be.Base(szPath)
 	for len(szName) > G_ciPartStemMax {
 		_, nSize := utf8.DecodeLastRuneInString(szName)
 		szName = szName[:len(szName)-nSize]
 	}
+	return szName
+}
+
+// partPath 는 szPath 와 같은 폴더의 임시 파일 경로를 만든다 (8자리는 무작위 — 이어 보내지 않는 쓰기용. 이어 보내는 전송은 resumePartPath).
+func partPath(be Backend, szPath string) string {
 	bRand := make([]byte, 4)
 	_, _ = rand.Read(bRand)
-	return be.Join(be.Dir(szPath), fmt.Sprintf("%s%s%x", szName, G_cszPartMark, bRand))
+	return be.Join(be.Dir(szPath), fmt.Sprintf("%s%s%x", partStem(be, szPath), G_cszPartMark, bRand))
 }
 
 // writeDirect 는 대상 이름을 바로 열어(없으면 만들고, 있으면 비우고) 쓴다. 중간에 끊기면 잘린 파일이 남는다.

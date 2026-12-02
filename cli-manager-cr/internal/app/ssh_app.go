@@ -567,3 +567,8 @@ func (pPrompt *askPrompter) Keyboard(szTitle string, szName string, szInstructio
 func (pSess *sshSession) SftpClient() (*sftp.Client, error) {
 	return pSess.conn.SftpClient()
 }
+
+// ExecOutput 은 이 SSH 연결에서 명령 하나를 실행한 출력이다 (이어 보낸 파일의 checksum 계산, D176).
+func (pSess *sshSession) ExecOutput(szCommand string) ([]byte, error) {
+	return pSess.conn.Output(szCommand)
+}

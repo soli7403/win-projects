@@ -10,6 +10,7 @@ const PHASE: Record<CopyJob['phase'], MsgId> = {
   download: 'cj.download',
   upload: 'cj.upload',
   copy: 'cj.copy',
+  verify: 'cj.verify',
 };
 
 export function CopyJobs() {

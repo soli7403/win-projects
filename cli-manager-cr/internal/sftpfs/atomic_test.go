@@ -241,23 +241,23 @@ func TestPartName(t *testing.T) {
 func TestTransferKeepsOldUntilDone(t *testing.T) {
 	szRemote, szLocal := t.TempDir(), t.TempDir()
 	svc := NewService("s", newPipeClient(t, szRemote), nil, "u@h:22")
-	fnReport := func(int64) {}
+	pCtl := &jobCtl{}
 	mustWrite(t, filepath.Join(szRemote, "f.txt"), []byte("server old"))
 	// 폴더는 열 수는 있지만 읽으면 실패한다 (읽는 도중 끊김의 흉내).
-	if errUp := svc.uploadFile(t.TempDir(), "f.txt", fnReport); errUp == nil {
+	if errUp := svc.uploadFile(t.TempDir(), "f.txt", pCtl, nil); errUp == nil {
 		t.Fatal("폴더를 원본으로 올리면 실패해야 함")
 	}
 	mustEqualFile(t, filepath.Join(szRemote, "f.txt"), []byte("server old"))
 	noPartLeft(t, szRemote)
 
 	mustWrite(t, filepath.Join(szLocal, "up.txt"), []byte("local new"))
-	if errUp := svc.uploadFile(filepath.Join(szLocal, "up.txt"), "f.txt", fnReport); errUp != nil {
+	if errUp := svc.uploadFile(filepath.Join(szLocal, "up.txt"), "f.txt", pCtl, nil); errUp != nil {
 		t.Fatal(errUp)
 	}
 	mustEqualFile(t, filepath.Join(szRemote, "f.txt"), []byte("local new"))
 
 	mustWrite(t, filepath.Join(szLocal, "down.txt"), []byte("local old"))
-	if errDown := svc.downloadFile("f.txt", filepath.Join(szLocal, "down.txt"), fnReport); errDown != nil {
+	if errDown := svc.downloadFile("f.txt", filepath.Join(szLocal, "down.txt"), pCtl, nil); errDown != nil {
 		t.Fatal(errDown)
 	}
 	mustEqualFile(t, filepath.Join(szLocal, "down.txt"), []byte("local new"))

@@ -95,6 +95,7 @@
 | `sftp.chmod` | id, 경로, 모드(숫자) | 없음 |
 | `sftp.upload` | id, 로컬 경로 배열, 원격 폴더 | 올린 원격 경로 배열 |
 | `sftp.uploadPick` | id, 원격 폴더 | 로컬 파일 선택 대화상자("업로드할 파일 선택", 여러 개) 후 업로드 → 경로 배열(취소하면 빈 배열) |
+| `sftp.cancelTransfer` | 전송 id | (2026-12-02, D176) 없음. 전송 목록의 전송 하나를 취소한다(protocols.md §3 "전송 취소"). 끝났거나 모르는 id 면 아무 일도 없다 |
 | `sftp.download` | id, 원격 경로 배열, 로컬 폴더(선택) | 저장한 폴더 경로. 폴더를 안 주면 폴더 선택 대화상자("저장할 폴더 선택", 시작 폴더 다운로드, 새 폴더 만들기 허용) — 취소하면 false |
 | `sftp.preview` | id, 경로 | `{kind: image\|text, data}` 또는 null |
 | `sftp.edit` | id, 경로 | 임시로 받은 로컬 경로 |
@@ -141,6 +142,9 @@
 | `keyboard` | sessionTitle, name, instructions, prompts[`{prompt, echo}`] | 문자열 배열 |
 | `passphrase` | sessionTitle | 문자열 |
 | `username` | sessionTitle | 문자열 |
+| `resume` | (2026-12-02, D176) sessionTitle, name(파일 이름), srcSize(보내는 쪽 = 원본 크기, 바이트), dstSize(받는 쪽 임시 파일의 지금 크기), multi(같은 묶음에 파일이 더 있을 수 있는지) | `{choice: "resume"\|"fresh", all: 불리언}` — 이어서 전송 / 지우고 새로 전송. `all` 은 남은 파일에도 같게 적용 |
+| `verify` | (D176) resume 과 같은 필드(dstSize 는 다 받은 크기) | `{choice: "verify"\|"skip", all}` — 다시 읽어 checksum 확인 / 확인하지 않고 완료 |
+`resume`·`verify` 의 "취소"(null·10분)는 "답 없음"이다 — 그 파일을 멈추고 임시 파일을 남긴다(protocols.md §3 "이어 보내기").
 화면은 ui/dialogs.md §4.
 
 ## 4. 이벤트 (백엔드 → 프런트)
@@ -150,7 +154,7 @@
 | `session.state` | 세션 정보. **`state` 값은 정확히 `connecting` · `connected` · `reconnecting` · `closed`(끊김) · `error`(실패)** — behavior/session.md §1 | 상태 변경(접속 중·연결됨·재접속·끊김·오류) |
 | `session.traffic` | (2026-11-27, D160) `{세션 id: {in, out}}` — 값이 바뀐 세션만. `in` 은 세션을 연 뒤 연결에서 받은 바이트, `out` 은 보낸 바이트(정수, 누적, 재접속해도 이어서) | **1초마다**, 바뀐 세션이 있을 때만(behavior/session.md §8) |
 | `ui.request` | 요청 객체 | §3 |
-| `transfer.update` | 전송 정보 `{id, sessionId, name, direction, bytes, total, state, error?, remotePath, localPath?}` | 전송 진행(최소 150ms 간격) |
+| `transfer.update` | 전송 정보 `{id, sessionId, name, direction, bytes, total, state, phase?, error?, remotePath, localPath?}` — `phase` 는 이어 보낸 파일을 확인하는 동안만 `verify`(D176) | 전송 진행(최소 150ms 간격) |
 | `vault.changed` | 불리언(열림 여부) | 볼트 열림/잠김 |
 | `store.changed` | | 백엔드가 저장 데이터를 바꿨을 때(가져오기·동기화·비밀번호 저장 등) — 프런트가 다시 읽는다 |
 | `toast` | `{kind: ok\|error\|info, text}` | 백엔드가 띄우는 알림 |

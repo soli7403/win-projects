@@ -123,13 +123,13 @@ func (pService *Service) UploadPromptPaths(slLocal []string, szRemoteDir string,
 			return slOut, errStat
 		}
 		if info.IsDir() {
-			if errUp := pService.uploadOne(szLocal, path.Join(szRemoteDir, info.Name()), &slOut); errUp != nil {
+			if errUp := pService.uploadOne(szLocal, path.Join(szRemoteDir, info.Name()), &slOut, pService.newBatch(true)); errUp != nil {
 				return slOut, errUp
 			}
 			continue
 		}
 		szRemote := path.Join(szRemoteDir, PromptFileName(tNow, RandHex4(), info.Name()))
-		if errFile := pService.uploadFile(szLocal, szRemote, func(int64) {}); errFile != nil {
+		if errFile := copyPlain(LocalBackend{}, szLocal, pService.be, szRemote); errFile != nil {
 			return slOut, errFile
 		}
 		slOut = append(slOut, szRemote)

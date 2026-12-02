@@ -1,12 +1,13 @@
 // 인증·확인 요청 대화상자. 근거: spec/ui/dialogs.md §4.1~§4.3. 닫기(X·Esc·바깥)는 취소로 본다.
 import { useState, type FormEvent } from 'react';
-import { KeyRound, ShieldAlert, ShieldQuestion, User } from 'lucide-react';
+import { FileCheck2, History, KeyRound, ShieldAlert, ShieldQuestion, User } from 'lucide-react';
 import { useRequests, type UiRequest } from '../state/requests';
 import { useApp } from '../state/app';
 import { Modal } from '../ui/Modal';
 import { Field } from '../ui/Controls';
 import { Rich } from '../i18n/Rich';
 import { t } from '../i18n';
+import { formatBytes } from '../lib/sftpPath';
 
 type Answer = (v: unknown) => void;
 
@@ -24,6 +25,8 @@ function RequestView({ req, onAnswer, onCancel }: { req: UiRequest; onAnswer: An
     case 'hostkey': return <HostKeyView req={req} onAnswer={onAnswer} onCancel={onCancel} />;
     case 'password': return <PasswordView req={req} onAnswer={onAnswer} onCancel={onCancel} />;
     case 'keyboard': return <KeyboardView req={req} onAnswer={onAnswer} onCancel={onCancel} />;
+    case 'resume':
+    case 'verify': return <ResumeView req={req} onAnswer={onAnswer} onCancel={onCancel} />;
     default: return <SingleView req={req} onAnswer={onAnswer} onCancel={onCancel} />;
   }
 }
@@ -76,6 +79,44 @@ function PasswordView({ req, onAnswer, onCancel }: { req: Extract<UiRequest, { k
           </label>
         )}
       </form>
+    </Modal>
+  );
+}
+
+/** 크기 표시: "3.0 MB (3,145,728 B)". */
+function sizeText(n: number): string {
+  return `${formatBytes(n)} (${n.toLocaleString('en-US')} B)`;
+}
+
+/**
+ * 이어 보내기 질문(D176, spec/ui/dialogs.md §4.4).
+ * resume: 남은 파일을 이을지([이어서 전송]) 지우고 새로 보낼지. verify: 서버가 checksum 을 못 구할 때 다시 읽어 확인할지.
+ * 답은 {choice, all}. 닫기(X·Esc·바깥)는 답 없음(null) — 그 파일을 멈추고 남은 파일을 그대로 둔다.
+ */
+function ResumeView({ req, onAnswer, onCancel }: { req: Extract<UiRequest, { kind: 'resume' | 'verify' }>; onAnswer: Answer; onCancel: () => void }) {
+  const [all, setAll] = useState(false);
+  const isResume = req.kind === 'resume';
+  const reply = (choice: string) => onAnswer({ choice, all: req.multi && all });
+  return (
+    <Modal title={t(isResume ? 'resume.title' : 'verify.title')} icon={isResume ? History : FileCheck2} size="sm" onClose={onCancel}
+      foot={
+        <>
+          <button className="btn" onClick={() => reply(isResume ? 'fresh' : 'skip')}>{t(isResume ? 'resume.fresh' : 'verify.no')}</button>
+          <button className="btn primary" autoFocus onClick={() => reply(isResume ? 'resume' : 'verify')}>{t(isResume ? 'resume.continue' : 'verify.yes')}</button>
+        </>
+      }>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div className="faint">[{req.sessionTitle}]</div>
+        <div className="selectable" style={{ lineHeight: 1.7 }}>{t(isResume ? 'resume.body' : 'verify.body', { name: req.name })}</div>
+        <div className="detail-box" data-testid="resume-sizes">{t('resume.sizes', { src: sizeText(req.srcSize), dst: sizeText(req.dstSize) })}</div>
+        <div style={{ lineHeight: 1.7 }}>{t(isResume ? 'resume.ask' : 'verify.detail')}</div>
+        {req.multi && (
+          <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} />
+            {t('resume.all')}
+          </label>
+        )}
+      </div>
     </Modal>
   );
 }

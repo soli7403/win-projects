@@ -33,6 +33,33 @@ type sftpClientProvider interface {
 	SftpClient() (*sftp.Client, error)
 }
 
+// sftpExecer 는 SSH 세션 전송이 가진 명령 실행 기능이다 (이어 보낸 파일의 checksum 을 서버에서 계산, D176).
+type sftpExecer interface {
+	ExecOutput(szCommand string) ([]byte, error)
+}
+
+// resumeAsk 는 이어 보내기 질문을 ui.request(kind `resume`·`verify`)로 묻는 함수를 만든다 (spec/ipc.md §3, D176).
+// 답이 없거나(닫기·10분 지남) 해석할 수 없으면 빈 답 — 그 파일을 멈추고 임시 파일을 남긴다.
+func (pService *Service) resumeAsk(szSessionTitle string) sftpfs.ResumeAskFunc {
+	return func(question sftpfs.ResumeQuestion) sftpfs.ResumeReply {
+		rawAnswer, bOk := pService.pRouter.Asker().Ask(question.Kind, map[string]any{
+			"sessionTitle": szSessionTitle,
+			"name":         question.Name,
+			"srcSize":      question.SrcSize,
+			"dstSize":      question.DstSize,
+			"multi":        question.Multi,
+		})
+		var answer struct {
+			Choice string `json:"choice"`
+			All    bool   `json:"all"`
+		}
+		if !bOk || json.Unmarshal(rawAnswer, &answer) != nil {
+			return sftpfs.ResumeReply{}
+		}
+		return sftpfs.ResumeReply{Choice: answer.Choice, All: answer.All}
+	}
+}
+
 // sftpFor 는 세션 id 의 파일 패널 기능을 돌려준다. SSH 세션은 SFTP, 로컬 터미널은 이 PC 파일시스템
 // (protocols.md §3, behavior/file-panel.md §1). 그 밖의 세션이면 오류.
 func (pService *Service) sftpFor(szId string) (*sftpfs.Service, error) {
@@ -55,6 +82,7 @@ func (pService *Service) sftpFor(szId string) (*sftpfs.Service, error) {
 			return entry.svc, nil
 		}
 		svc := sftpfs.NewLocalService(szId, localStartDir(info.M_szTarget), emit)
+		svc.SetResumeAsk(pService.resumeAsk(info.M_szTitle))
 		g_mapSftp[szId] = &sftpEntry{svc: svc}
 		return svc, nil
 	}
@@ -72,6 +100,10 @@ func (pService *Service) sftpFor(szId string) (*sftpfs.Service, error) {
 		return entry.svc, nil
 	}
 	svc := sftpfs.NewService(szId, client, emit, info.M_szTarget)
+	svc.SetResumeAsk(pService.resumeAsk(info.M_szTitle))
+	if execer, bExec := transport.(sftpExecer); bExec {
+		svc.SetExec(execer.ExecOutput)
+	}
 	g_mapSftp[szId] = &sftpEntry{client: client, svc: svc}
 	return svc, nil
 }
@@ -219,6 +251,14 @@ func (pService *Service) registerSftp() {
 			return nil, errJob
 		}
 		sftpfs.CancelCopy(szJob)
+		return nil, nil
+	})
+	pRouter.Handle("sftp.cancelTransfer", func(slArgs []json.RawMessage) (any, error) {
+		szTransfer, errTransfer := argString(slArgs, 0)
+		if errTransfer != nil {
+			return nil, errTransfer
+		}
+		sftpfs.CancelTransfer(szTransfer)
 		return nil, nil
 	})
 	pRouter.Handle("sftp.uploadPick", withSvc(func(svc *sftpfs.Service, slArgs []json.RawMessage) (any, error) {

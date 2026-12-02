@@ -74,6 +74,10 @@ type copyRun struct {
 	emit      EmitFunc
 	tLast     time.Time
 	bCanceled atomic.Bool
+	// pBatch 가 있으면 끊긴 파일을 이어 보낸다 (D176). 서버 → 서버 복사는 이 PC 의 임시 사본을 거치고 그 사본을 끝나면 지우므로 잇지 않는다(nil).
+	pBatch   *transferBatch
+	szSrcKey string
+	szDstKey string
 }
 
 var (
@@ -213,6 +217,13 @@ func (pRun *copyRun) run(req CopyRequest, slTargets []string) error {
 		i64Bytes += nBytes
 	}
 	bRelay := pRun.job.M_bRelay
+	if !bRelay {
+		pRun.pBatch = req.Dst.newBatch(iFiles != 1)
+		if pRun.pBatch.fnAsk == nil {
+			pRun.pBatch.fnAsk = req.Src.fnAsk
+		}
+		pRun.szSrcKey, pRun.szDstKey = req.Src.szFsKey, req.Dst.szFsKey
+	}
 	pRun.update(func(pJob *CopyJob) {
 		pJob.M_iFiles, pJob.M_i64Total = iFiles, i64Bytes
 		if bRelay {
@@ -320,6 +331,24 @@ func (pRun *copyRun) copyTree(srcBe Backend, szSrc string, dstBe Backend, szDst 
 
 // copyFile 은 파일 하나를 바이트 그대로 옮긴다 (줄바꿈·인코딩 변환 없음).
 func (pRun *copyRun) copyFile(srcBe Backend, szSrc string, dstBe Backend, szDst string) error {
+	if pRun.pBatch != nil {
+		// 임시 이름에 쓰고 끝까지 쓴 뒤에만 대상 이름으로 바꾼다 (D104). 끊기면 임시 파일을 남겨 다음에 잇고, 취소면 지운다 (D176).
+		return resumeCopy{
+			srcBe: srcBe, szSrc: szSrc, szSrcKey: pRun.szSrcKey, dstBe: dstBe, szDst: szDst, szDstKey: pRun.szDstKey, pBatch: pRun.pBatch,
+			errCanceled: ErrCopyCanceled, fnCanceled: pRun.bCanceled.Load,
+			fnSkip: func(i64Bytes int64) { pRun.progress(i64Bytes, 0) },
+			fnPhase: func(szPhase string) {
+				if szPhase == "" {
+					szPhase = "copy"
+				}
+				pRun.update(func(pJob *CopyJob) { pJob.M_szPhase = szPhase })
+			},
+			fnCopy: func(dst io.Writer, src io.Reader) error {
+				_, errCopy := io.Copy(&copyWriter{w: dst, pRun: pRun}, src)
+				return errCopy
+			},
+		}.run()
+	}
 	src, errOpen := srcBe.OpenRead(szSrc)
 	if errOpen != nil {
 		return errOpen

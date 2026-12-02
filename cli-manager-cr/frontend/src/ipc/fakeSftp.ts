@@ -160,6 +160,8 @@ export function createFakeSftp(deps: FakeSftpDeps): Record<string, (args: unknow
       }
       return out;
     },
+    // 가짜 전송은 곧바로 끝나므로 취소할 것이 없다.
+    'sftp.cancelTransfer': () => undefined,
     // 로컬 파일 선택 대화상자는 가짜에서 항상 취소(빈 배열).
     'sftp.uploadPick': ([id]) => {
       sshSession(id);

@@ -63,6 +63,7 @@
 .tr-line .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tr-line .pct { color: var(--fg-2); font-size: 11.5px; white-space: nowrap; }
 .tr-line .size { color: var(--fg-3); font-size: 11.5px; white-space: nowrap; }
+.tr-line .tr-cancel { height: 20px; padding: 0 8px; font-size: 11.5px; flex: none; }
 .tr-bar { height: 4px; border-radius: 3px; background: var(--border); overflow: hidden; margin-top: 4px; }
 .tr-bar > div { height: 100%; background: var(--accent); transition: width 0.15s; }
 .tr-bar.done > div { background: var(--ok); }
