@@ -17,7 +17,8 @@ type Prompter interface {
 	// HostKey 는 호스트 키를 신뢰할지 묻는다.
 	HostKey(szSessionTitle string, szHostPort string, szKeyType string, szFingerprint string, bChanged bool, szOldFingerprint string) bool
 	// Password 는 비밀번호를 묻는다. 응답은 {password, save}.
-	Password(szSessionTitle string, szPrompt string, szUsername string, bFailed bool) (szPassword string, bSave bool, bOk bool)
+	// szReason 은 SSH 키 로그인이 안 돼 비밀번호로 넘어온 까닭이다 — 창에 안내로 보인다(없으면 빈 값, D177).
+	Password(szSessionTitle string, szPrompt string, szUsername string, bFailed bool, szReason string) (szPassword string, bSave bool, bOk bool)
 	// Passphrase 는 개인 키 암호를 묻는다.
 	Passphrase(szSessionTitle string) (string, bool)
 	// Username 은 사용자 이름을 묻는다.

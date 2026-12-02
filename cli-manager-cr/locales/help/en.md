@@ -63,7 +63,8 @@ Drag servers to move them between folders, or select several with Ctrl/Shift to 
 - When asked for a password, check **"Encrypt and save, log in automatically next time"** to store it in the vault.
 - Key files can be OpenSSH format or PuTTY PPK (v2 and v3). Encrypted keys ask for the passphrase.
 - In Edit server > Sign-in, the file you pick with [Choose key file] is shown next to the button as **"Saved key file: id_ed25519"**, so you can see which key you chose when you open it again. For servers saved before this, DariTerm looks in your `.ssh` folder for the file with the same key, shows its name and remembers it when you save (while the vault is unlocked). With "Use saved account", picking a key account shows the name recorded on other servers that use it. If the name is unknown, follow the hint below it and pick the same file once under "Save for this server only". The key itself is stored encrypted in the vault, not read from the file, so moving or deleting the file does not affect connecting.
-- If a server that uses an SSH key account or a shared account asks for a password, the shared account is not changed. For a key account the password is not saved — add the key with right-click > **Add public key to this server…**. For a shared password account, a separate account is created for that server.
+- If a server that uses an SSH key account or a shared account asks for a password, the shared account is not changed. For a key account the password is not saved — add the key by **right-clicking the title bar** at the top of the SSH pane > **Add public key to this server…**. For a shared password account, a separate account is created for that server.
+- **When key sign-in does not work**, the password dialog shows why at the top. "The server did not accept this key" usually means the public key is not registered on the server — after signing in, right-click the title bar > **Add public key to this server…**. Other reasons: "This server does not accept key sign-in", "There is no key to use", "The private key could not be read", and for servers that need both, "The SSH key was accepted".
 - **SSH agent**: logs in with the keys loaded in the Windows OpenSSH agent or PuTTY's Pageant.
 - While the app is locked, no password or host-key windows are shown. If a reconnect needs something it does not have, it waits until you unlock and then continues.
 
@@ -161,7 +162,7 @@ Turn on Server editor > Advanced > **SSH agent forwarding** to use the keys in t
 How to switch a server from password to key sign-in.
 
 1. **Settings > Security > Saved accounts** > [Create SSH key]: enter a name, the type (Ed25519 recommended, RSA 4096 for older servers) and an optional passphrase, then [Create]. The key is stored encrypted in the vault.
-2. In a pane signed in to the server with a password, right-click > **Add public key to this server…**, pick the key and click [Add]. One line is added to `~/.ssh/authorized_keys` on the server (nothing changes if it is already there).
+2. In an SSH pane signed in to the server with a password, **right-click the title bar** at the top of the pane > **Add public key to this server…**, pick the key and click [Add]. One line is added to `~/.ssh/authorized_keys` on the server (nothing changes if it is already there).
 3. Leave "Sign in to this server with this key from next time" on to switch the server settings to key sign-in as well.
 
 - [Public key] on a key account shows the public key line and fingerprint to copy (for other servers, GitHub and so on).

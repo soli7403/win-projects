@@ -5,7 +5,8 @@ import { getBackend } from '../ipc/backend';
 
 export type UiRequest =
   | { requestId: string; kind: 'hostkey'; sessionTitle: string; hostPort: string; keyType: string; fingerprint: string; changed: boolean; oldFingerprint?: string }
-  | { requestId: string; kind: 'password'; sessionTitle: string; prompt: string; username: string; allowSave: boolean; failed?: boolean }
+  /** reason: SSH 키 로그인이 안 돼 비밀번호로 넘어온 까닭(D177) — 창 위쪽 안내 상자로 보인다. */
+  | { requestId: string; kind: 'password'; sessionTitle: string; prompt: string; username: string; allowSave: boolean; failed?: boolean; reason?: string }
   | { requestId: string; kind: 'keyboard'; sessionTitle: string; name: string; instructions: string; prompts: { prompt: string; echo: boolean }[] }
   | { requestId: string; kind: 'passphrase'; sessionTitle: string }
   | { requestId: string; kind: 'username'; sessionTitle: string }

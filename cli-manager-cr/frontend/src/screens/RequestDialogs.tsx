@@ -68,6 +68,7 @@ function PasswordView({ req, onAnswer, onCancel }: { req: Extract<UiRequest, { k
       foot={<><button className="btn" type="button" onClick={onCancel}>{t('common.cancel')}</button><button className="btn primary" type="submit" form="pw-form">{t('common.ok')}</button></>}>
       <form id="pw-form" onSubmit={submit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         <div className="faint">[{req.sessionTitle}]</div>
+        {req.reason && <div className="notice info" role="note" data-testid="pw-reason" style={{ lineHeight: 1.6 }}>{req.reason}</div>}
         {req.failed && <div className="err-text">{t('auth.failed')}</div>}
         <Field label={req.prompt || t('cred.password')}>
           <input className="input" type="password" autoFocus value={pw} onChange={(e) => setPw(e.target.value)} />

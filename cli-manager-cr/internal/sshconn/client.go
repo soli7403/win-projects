@@ -96,9 +96,11 @@ func Connect(tgt *Target, store HostKeyStore, prompt Prompter, notice func(strin
 	}
 
 	// 1차 시도: 키·에이전트·저장된 비밀번호·키보드-인터랙티브.
+	agentSigners := agentSignersFor()
+	pWatch := newKeyWatch(tgt, agentSigners != nil)
 	config := &ssh.ClientConfig{
 		User:            szUsername,
-		Auth:            authMethodsFor(tgt, szUsername, prompt, agentSignersFor(), asked, notice),
+		Auth:            authMethodsFor(tgt, szUsername, prompt, agentSigners, asked, notice, pWatch),
 		HostKeyCallback: hostKeyCallbackFor(tgt, store, prompt),
 		Timeout:         G_cdurConnectTimeout,
 	}
@@ -114,7 +116,7 @@ func Connect(tgt *Target, store HostKeyStore, prompt Prompter, notice func(strin
 	}
 	// 2차: 비밀번호 직접 입력. 실패할 때마다 연결을 새로 맺어 최대 4번 묻는다 (protocols.md §2.2 5번).
 	for iAttempt := 0; iAttempt < G_iPasswordMax; iAttempt++ {
-		szPassword, bSave, bOk := askPasswordFor(tgt, szUsername, prompt, asked, iAttempt > 0)
+		szPassword, bSave, bOk := askPasswordFor(tgt, szUsername, prompt, asked, iAttempt > 0, pWatch.reason())
 		if !bOk {
 			closeHops(hops)
 			return nil, errCancelled
@@ -155,9 +157,9 @@ func rememberWorking(tgt *Target, szUsername string, asked *askedSecret) {
 	}
 }
 
-// askPasswordFor 는 비밀번호 요청 창을 띄운다 (bFailed 면 실패 표시).
-func askPasswordFor(tgt *Target, username string, prompt Prompter, asked *askedSecret, bFailed bool) (string, bool, bool) {
-	szPassword, bSave, bOk := prompt.Password(tgt.Title, i18n.T("be.ssh.passwordPrompt", "user", username, "host", tgt.Host), username, bFailed)
+// askPasswordFor 는 비밀번호 요청 창을 띄운다 (bFailed 면 실패 표시, szReason 은 키에서 넘어온 까닭 — 창에 안내로, D177).
+func askPasswordFor(tgt *Target, username string, prompt Prompter, asked *askedSecret, bFailed bool, szReason string) (string, bool, bool) {
+	szPassword, bSave, bOk := prompt.Password(tgt.Title, i18n.T("be.ssh.passwordPrompt", "user", username, "host", tgt.Host), username, bFailed, szReason)
 	if !bOk {
 		return "", false, false
 	}

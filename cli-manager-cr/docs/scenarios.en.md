@@ -265,7 +265,8 @@ Every setting is saved as soon as you change it (no Save button).
 | # | Situation | What you do | What the app does |
 |---|---|---|---|
 | 20-1 | Create a key | Settings > Security > [Create SSH key] (name, Ed25519/RSA 4096, passphrase) | Saves a key account in the vault and opens the public key window (copy, fingerprint). |
-| 20-2 | Add it to a server | Right-click an SSH pane signed in with a password > Add public key to this server… | Adds one line to `~/.ssh/authorized_keys` over the current connection (unchanged if the key is there). With "Sign in to this server with this key from next time" on, the server settings switch to the key. |
+| 20-2 | Add it to a server | In an SSH pane signed in with a password, right-click the title bar at the top > Add public key to this server… | Adds one line to `~/.ssh/authorized_keys` over the current connection (unchanged if the key is there). With "Sign in to this server with this key from next time" on, the server settings switch to the key. |
+| 20-2a | Key sign-in failure notice | Connect with a key account to a server where the public key is not registered | The password dialog shows "SSH key sign-in failed, so signing in with a password. The server did not accept this key … right-click the title bar … "Add public key to this server…"" at the top. After 20-2, connecting again does not ask for a password. |
 | 20-3 | See the public key again | [Public key] on a key account | The public key line and fingerprint, with [Copy]. |
 | 20-4 | Server without sh | Add to a Windows OpenSSH server | "Could not add the public key on the server: …" — copy the public key and add it yourself. |
 

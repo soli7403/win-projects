@@ -501,7 +501,7 @@ func (pPrompt *askPrompter) HostKey(szTitle string, szHostPort string, szKeyType
 }
 
 // Password 는 비밀번호 요청이다. 응답은 {password, save}.
-func (pPrompt *askPrompter) Password(szTitle string, szPrompt string, szUsername string, bFailed bool) (string, bool, bool) {
+func (pPrompt *askPrompter) Password(szTitle string, szPrompt string, szUsername string, bFailed bool, szReason string) (string, bool, bool) {
 	mapFields := map[string]any{
 		"sessionTitle": szTitle,
 		"prompt":       szPrompt,
@@ -510,6 +510,9 @@ func (pPrompt *askPrompter) Password(szTitle string, szPrompt string, szUsername
 	}
 	if bFailed {
 		mapFields["failed"] = true
+	}
+	if szReason != "" {
+		mapFields["reason"] = szReason // SSH 키 로그인이 안 돼 비밀번호로 넘어온 까닭 — 창에 안내로 보인다 (D177)
 	}
 	raw, bOk := pPrompt.ask("password", mapFields)
 	if !bOk {

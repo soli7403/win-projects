@@ -128,13 +128,15 @@ type fakePrompt struct {
 	password string
 	approve  bool
 	asked    int
+	reasons  []string // 비밀번호 창마다 받은 까닭 (D177)
 }
 
 func (p *fakePrompt) HostKey(string, string, string, string, bool, string) bool { return p.approve }
-func (p *fakePrompt) Password(string, string, string, bool) (string, bool, bool) {
+func (p *fakePrompt) Password(_ string, _ string, _ string, _ bool, szReason string) (string, bool, bool) {
 	p.mtxData.Lock()
 	defer p.mtxData.Unlock()
 	p.asked++
+	p.reasons = append(p.reasons, szReason)
 	return p.password, true, true
 }
 func (p *fakePrompt) Passphrase(string) (string, bool) { return "", false }

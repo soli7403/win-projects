@@ -138,7 +138,7 @@
 | kind | 요청 필드 | 응답 |
 |---|---|---|
 | `hostkey` | sessionTitle, hostPort, keyType, fingerprint, changed, oldFingerprint? | 불리언(신뢰) |
-| `password` | sessionTitle, prompt, username, allowSave, failed? | `{password, save}` |
+| `password` | sessionTitle, prompt, username, allowSave, failed?, reason?(SSH 키 로그인이 안 돼 비밀번호로 넘어온 까닭, 2026-12-02 D177 — protocols.md §2.2) | `{password, save}` |
 | `keyboard` | sessionTitle, name, instructions, prompts[`{prompt, echo}`] | 문자열 배열 |
 | `passphrase` | sessionTitle | 문자열 |
 | `username` | sessionTitle | 문자열 |
