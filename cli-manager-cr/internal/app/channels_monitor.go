@@ -217,12 +217,11 @@ func (pService *Service) registerMonitor() {
 		pState.mtxBeat.Unlock()
 		return nil, nil
 	})
-	go pService.watchHeartbeat(pState)
+	go pService.watchHeartbeat(pState, g_durHeartbeatLimit) // 한계는 띄우는 쪽에서 읽는다(고루틴 안에서 읽으면 시험이 바꾸는 값과 race)
 }
 
 // watchHeartbeat 는 모니터 창이 떠 있는 동안 본창 신호를 본다. 끊기면 모니터링을 멈추고 모니터 창을 닫는다.
-func (pService *Service) watchHeartbeat(pState *monitorState) {
-	durLimit := g_durHeartbeatLimit // 시작할 때 값으로 고정한다(시험이 바꾼 값을 다른 서비스가 읽지 않게)
+func (pService *Service) watchHeartbeat(pState *monitorState, durLimit time.Duration) {
 	ticker := time.NewTicker(durLimit / 6)
 	defer ticker.Stop()
 	for {

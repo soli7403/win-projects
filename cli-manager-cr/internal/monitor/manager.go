@@ -92,11 +92,12 @@ type Manager struct {
 	fnSource     Source
 	fnEmit       func(szEvent string, anyData ...any)
 	fnNow        func() time.Time
+	durRetry     time.Duration // 만들 때 g_durRetry 로 고정한다(앞 시험의 고루틴이 남아 읽는 동안 다음 시험이 값을 바꿔도 race 가 없게)
 }
 
 // NewManager 는 빈 관리자를 만든다. fnEmit 은 monitor.sample·monitor.state 이벤트를 보낸다.
 func NewManager(iIntervalSec int, fnSource Source, fnEmit func(szEvent string, anyData ...any)) *Manager {
-	return &Manager{iIntervalSec: ClampInterval(iIntervalSec), fnSource: fnSource, fnEmit: fnEmit, fnNow: time.Now}
+	return &Manager{iIntervalSec: ClampInterval(iIntervalSec), fnSource: fnSource, fnEmit: fnEmit, fnNow: time.Now, durRetry: g_durRetry}
 }
 
 // Add 는 세션을 비어 있는 첫 칸에 넣고 칸 번호를 돌려준다. 다 차면 ErrFull.
@@ -331,7 +332,7 @@ func (pMgr *Manager) run(ctx context.Context, pEntry *entry) {
 		}
 		if view.Runner == nil {
 			pMgr.setState(pEntry, G_cszStateWaiting, "")
-			if !sleepCtx(ctx, g_durRetry) {
+			if !sleepCtx(ctx, pMgr.durRetry) {
 				return
 			}
 			continue
@@ -343,7 +344,7 @@ func (pMgr *Manager) run(ctx context.Context, pEntry *entry) {
 		pOut, fnStop, errStart := view.Runner.StartStream(szCommand)
 		if errStart != nil {
 			pMgr.setState(pEntry, G_cszStateRefused, errStart.Error())
-			if !sleepCtx(ctx, 5*g_durRetry) {
+			if !sleepCtx(ctx, 5*pMgr.durRetry) {
 				return
 			}
 			continue
@@ -367,7 +368,7 @@ func (pMgr *Manager) run(ctx context.Context, pEntry *entry) {
 				continue
 			}
 		}
-		if !sleepCtx(ctx, g_durRetry) {
+		if !sleepCtx(ctx, pMgr.durRetry) {
 			return
 		}
 	}
