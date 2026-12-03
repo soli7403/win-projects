@@ -11,7 +11,10 @@ import (
 	"strings"
 	"testing"
 
+	"dariterm/internal/monitor"
 	"golang.org/x/crypto/ssh"
+	"sync"
+	"time"
 )
 
 func TestGenerateKeyEd25519ParsesAndMatchesPublic(t *testing.T) {
@@ -210,4 +213,52 @@ func TestInstallPublicKeyReportsServerError(t *testing.T) {
 	if _, errInstall := InstallPublicKey(client, key.PublicKey); errInstall == nil {
 		t.Fatal("실패를 알려야 한다")
 	}
+}
+
+// TestStartStreamMonitor 는 실제 SSH exec 채널 위에서 모니터링 명령(셸 반복문)을 돌려 CPU·메모리 표본이 오는지 본다 (D183).
+// 이 PC 의 sh 가 /proc/stat·/proc/meminfo 를 주지 않으면(리눅스·Git Bash 가 아니면) 건너뛴다.
+func TestStartStreamMonitor(t *testing.T) {
+	if _, errLook := exec.LookPath("sh"); errLook != nil {
+		t.Skip("sh 가 없다")
+	}
+	if bOut, errProc := exec.Command("sh", "-c", "head -1 /proc/stat").Output(); errProc != nil || !strings.HasPrefix(string(bOut), "cpu") {
+		t.Skip("/proc/stat 이 없다")
+	}
+	client, stop := startExecServer(t, filepath.ToSlash(t.TempDir()))
+	defer stop()
+	pConn := &Conn{Client: client}
+	var samples []monitor.Sample
+	var mtxSamples sync.Mutex
+	pMgr := monitor.NewManager(1, func(string) (monitor.SessionView, bool) {
+		return monitor.SessionView{M_szTitle: "local-sh", Runner: pConn}, true
+	}, func(szEvent string, anyData ...any) {
+		if szEvent == "monitor.sample" && len(anyData) == 2 {
+			mtxSamples.Lock()
+			samples = append(samples, anyData[1].(monitor.Sample))
+			mtxSamples.Unlock()
+		}
+	})
+	if _, errAdd := pMgr.Add("s"); errAdd != nil {
+		t.Fatal(errAdd)
+	}
+	defer pMgr.RemoveAll()
+	tEnd := time.Now().Add(10 * time.Second)
+	for time.Now().Before(tEnd) {
+		mtxSamples.Lock()
+		iCount := len(samples)
+		mtxSamples.Unlock()
+		if iCount >= 3 {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	mtxSamples.Lock()
+	defer mtxSamples.Unlock()
+	if len(samples) < 3 {
+		t.Fatalf("samples = %+v", samples)
+	}
+	if samples[0].M_f64Cpu != -1 || samples[2].M_f64Cpu < 0 || samples[2].M_f64Cpu > 100 || samples[2].M_f64Mem <= 0 || samples[2].M_f64Mem > 100 {
+		t.Fatalf("values = %+v", samples)
+	}
+	t.Logf("samples: %+v", samples)
 }

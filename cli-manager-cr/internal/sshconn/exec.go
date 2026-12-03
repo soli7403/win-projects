@@ -3,6 +3,7 @@ package sshconn
 import (
 	"bytes"
 	"errors"
+	"io"
 	"sync"
 	"time"
 )
@@ -68,4 +69,26 @@ func (pConn *Conn) OutputTimeout(szCommand string, durTimeout time.Duration) ([]
 		_ = session.Close() // Run 을 끝낸다
 		return nil, ErrExecTimeout
 	}
+}
+
+// StartStream 은 이 연결에서 터미널 채널과 별개의 exec 채널로 **끝나지 않는** 명령을 시작하고 표준 출력을 돌려준다.
+// 서버 모니터링(behavior/monitor.md, D183)이 주기마다 값을 내보내는 셸 반복문에 쓴다.
+// fnStop 은 채널을 닫는다 — 원격 반복문은 다음에 쓰다가 끝난다. 채널 열기가 거부되면(MaxSessions 1 등) 그 오류.
+func (pConn *Conn) StartStream(szCommand string) (io.Reader, func(), error) {
+	session, errSession := pConn.Client.NewSession()
+	if errSession != nil {
+		return nil, nil, errSession
+	}
+	pOut, errPipe := session.StdoutPipe()
+	if errPipe != nil {
+		_ = session.Close()
+		return nil, nil, errPipe
+	}
+	if errStart := session.Start(szCommand); errStart != nil {
+		_ = session.Close()
+		return nil, nil, errStart
+	}
+	var onceStop sync.Once
+	fnStop := func() { onceStop.Do(func() { _ = session.Close() }) }
+	return pOut, fnStop, nil
 }
