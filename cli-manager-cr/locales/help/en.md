@@ -321,6 +321,19 @@ Turn it on in Settings > **Logs**.
 - Timestamp each line, keep ANSI as received (with colors), flush interval, retention (old files are deleted automatically).
 - Connections already open start logging from that moment.
 
+## Server monitor {#monitor}
+
+Watch **CPU and memory usage** of servers connected over SSH (Linux, macOS, FreeBSD, Windows) as line charts in a separate window — up to 6 servers at once.
+
+- Click the **monitor icon** on an SSH pane header (next to the server OS, a heartbeat shape) to put that server in the first free slot of the monitor window and open it. If all 6 slots are in use you only get a notice — close another server with ✕ in the monitor window and try again.
+- The same icon in the top-left icon row opens and closes the monitor window. Closing it stops all monitors (you are asked first if any are running).
+- Values are read every Settings > Connection > **Server monitor interval** (1–60 seconds, default 5) and only the **last hour** is kept. CPU is usage across all cores; memory is real usage excluding cache (0–100%).
+- Each slot draws CPU (blue) and memory (green) in one chart, and the current values on the slot header use the same colors. Hover over a chart to see the time and percentages. The **Excel icon** on a slot header saves the last hour to an `.xlsx` file.
+- **Disk usage**: the slot header shows only the fullest disk, like `/var 93%` (read about once a minute) — orange at 80% or more, red at 90% or more. Hover over it to see usage and free space for every disk.
+- **Magnetic docking**: drag the monitor window close to an edge of the main window and release to dock it there. Docked left or right, servers stack vertically one per row; docked at the top or bottom, they line up horizontally. A docked window follows the main window as it moves or resizes. Drag it away to undock and return to the 6-slot grid.
+- Nothing is typed into the terminal while reading — it uses a separate channel on the connection, so servers that allow only one channel (MaxSessions 1) cannot be monitored. The server OS is detected automatically and read with commands for that OS — Linux, macOS, FreeBSD and Windows (OpenSSH server) only.
+- Closing a monitored pane asks first and stops its monitor. Closing the DariTerm main window also closes the monitor window.
+
 ## Importing from other apps {#import}
 
 **[Import]** in the sidebar. Check what you want and click [Import n].
@@ -381,7 +394,7 @@ Settings (the gear) are saved as soon as you change them.
 | Shortcuts | Key per command, use shortcuts |
 | Output rules | Keyword highlighting, output triggers, Windows notifications |
 | File transfer | Server folder for uploaded images, upload cleanup, temp folder for server-to-server copy, ZMODEM |
-| Connection | Reconnect when disconnected, restore last layout |
+| Connection | Reconnect when disconnected, restore last layout, server monitor interval |
 | Logs | Output log and its options |
 | git sync / Security / Backup / About | Sync; auto lock, Windows sign-in, saved accounts; backup; version, license, update check |
 

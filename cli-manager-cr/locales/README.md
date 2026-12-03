@@ -15,4 +15,4 @@ DariTerm 화면과 안내 문구의 언어별 파일입니다(결정 D75, 명세
 - 꾸밈은 `<b>굵게</b>`, `<k>키·입력 예시</k>` 만 쓴다.
 - 새 문구: `ko.json` 에 키를 추가하고 **10개 파일 모두에** 같은 키를 넣는다. 빠지거나 자리표시자가 다르면 테스트가 실패한다
   (`frontend: npx vitest run src/i18n`, `go test ./internal/i18n`).
-- 고친 뒤 `wails build` 하면 실행 파일에 들어간다.
+- 고친 뒤 `tools/build.ps1`(= `make app`) 로 빌드하면 실행 파일에 들어간다.

@@ -76,7 +76,7 @@
   - **그림**(D158): 한 줄 전체가 `![설명](파일)` 이면 그림이다. 파일 이름은 영문 소문자·숫자·`-` 와 확장자 `.png`·`.webp`·`.jpg` 만(경로·대문자는 그림이 아니라 글자로 남는다). 설명은 그림 아래 글과 검색에 쓴다.
     - 그림 파일: `locales/help/img/<언어>/<파일>`. 그 언어에 없으면 `en`, 그다음 `ko` 의 같은 이름 파일을 쓴다. 빌드할 때 앱에 함께 묶인다(인터넷 없이 보인다).
     - 그림은 손으로 찍지 않고 **자동 캡처**(`frontend` 에서 `npm run help:capture`, §7)로 만든다.
-- 항목(2026-11-27, 2026-11-28 에 ssh-keys·serial-tools 를 더해 30개): start, screen, servers, connect, auth, vault, terminal, tabs, jump, proxy, forward, agent, ssh-keys, tmux, serial, serial-tools, sftp, zmodem, snippets, macros, login-script, highlight, triggers, log, import, sync, shortcuts, settings, license, faq.
+- 항목(2026-11-27, 2026-11-28 에 ssh-keys·serial-tools, 2026-12-03 에 monitor(D183)를 더해 31개): start, screen, servers, connect, auth, vault, terminal, tabs, jump, proxy, forward, agent, ssh-keys, tmux, serial, serial-tools, sftp, zmodem, snippets, macros, login-script, highlight, triggers, log, monitor, import, sync, shortcuts, settings, license, faq.
 
 ## 6. 수용 기준
 

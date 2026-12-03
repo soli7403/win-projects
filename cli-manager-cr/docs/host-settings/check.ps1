@@ -29,4 +29,7 @@ if (Test-Path $msstore) {
     $ErrorActionPreference = $eapSaved
     Write-Host ("[INFO] msstore credentials  " + $(if ($iInfo -eq 0) { 'configured' } else { 'not set (run msstore reconfigure, docs/store/README.md section 3)' }))
 }
+# Claude Code CLI (07_claude-code-cli.md) - optional, not needed for builds: INFO only
+$claudeExe = Join-Path $env:USERPROFILE '.local\bin\claude.exe'
+Write-Host ("[INFO] Claude Code CLI  " + $(if (Test-Path $claudeExe) { (& $claudeExe --version) } else { 'not installed (optional, 07_claude-code-cli.md)' }))
 if (-not $ok) { exit 1 }

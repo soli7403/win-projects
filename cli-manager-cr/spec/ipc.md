@@ -13,7 +13,7 @@
 | `TermResize(sessionId, cols, rows)` | | 터미널 크기. 응답 없음 |
 | `Reply(requestId, valueJson)` | | 백엔드가 낸 질문(`ui.request`)에 대한 답. 응답 없음 |
 
-**프런트에서 부르는 방법(Wails v2 규약, 고정)**: 위 4개 메서드는 Go 의 `main` 패키지에 있는 구조체 `App` 에 바인딩하며, 프런트에서는 전역 객체 `window.go.main.App.Invoke(...)`, `.TermInput(...)`, `.TermResize(...)`, `.Reply(...)` 로 부른다. 이벤트 구독은 `window.runtime.EventsOn(이벤트이름, 콜백)` 이고 **구독 해제 함수를 돌려준다**. 백엔드는 이벤트를 `EventsEmit(이름, 인자…)` 로 보내며 **값이 여러 개인 이벤트는 인자를 따로따로 전달**한다(객체 하나로 묶지 않는다): `session.data` 는 콜백이 `(세션 id, 텍스트)` 두 인자, `vault.changed` 는 `(불리언)`, 나머지는 §4 표의 값 하나(객체)를 첫 인자로 받는다. 값이 없는 이벤트(`store.changed`)는 인자 없음.
+**프런트에서 부르는 방법(Wails v3 규약, 2026-12-03 D182 — 처음에는 v2 의 `window.go.main.App`·`window.runtime.EventsOn`)**: 위 4개 메서드는 Go 의 `main` 패키지에 있는 구조체 `App` 을 서비스로 등록하며, 프런트는 `@wailsio/runtime` 의 `Call.ByName("main.App.Invoke", …)`(TermInput·TermResize·Reply 도 같은 이름 규칙)로 부른다. 실제 앱 안인지는 Wails 가 창마다 넣는 전역 `window._wails.invoke` 로 안다(없으면 가짜 백엔드). 이벤트 구독은 `Events.On(이름, 콜백)` 이고 구독 해제 함수를 돌려준다. **백엔드는 이벤트 값들을 언제나 배열 하나로 싣고**(`app.Event.Emit(이름, [값…])`), 프런트 어댑터가 그 배열을 펼쳐 콜백 인자로 준다 — 화면 코드는 값이 여러 개인 이벤트를 인자 따로따로 받는다: `session.data` 는 `(세션 id, 텍스트)`, `vault.changed` 는 `(불리언)`, `monitor.sample` 은 `(세션 id, 표본)`, 나머지는 §4 표의 값 하나(객체)를 첫 인자로 받는다. 값이 없는 이벤트(`store.changed`)는 인자 없음. 창은 본창(`main`)과 모니터 창(`monitor`, 같은 화면 코드를 `?view=monitor` 로 엶) 둘이고 이벤트는 두 창 모두에 간다.
 
 백엔드→프런트는 Wails **이벤트**로 보낸다(§4).
 
@@ -83,6 +83,12 @@
 | `app.openExternal` | URL | 없음. **`http://` 또는 `https://` 로 시작하는 주소만** 기본 브라우저로 연다, 그 외는 무시 |
 | `app.resetWindow` | | 없음 |
 | `app.toggleFullScreen` | | 없음. **창 최대화 ↔ 복원 토글**(진짜 전체 화면 아님) |
+| `monitor.list` | | (2026-12-03, D183) `{interval, dock, slots: [{slot, sessionId, title, target, state, error?, samples: [{t, cpu, mem, disk?}]}]}` — 모니터 창이 열릴 때. 빈 칸은 빠진다. state = running/waiting/refused/unsupported, 값이 없으면 −1 (behavior/monitor.md) |
+| `monitor.add` | 세션 id | (D183) `{slot, already?, full?, title?}` — 빈 첫 칸에 넣고 모니터 창을 띄운다. 그 **서버**를 이미 모니터링 중이면 `{slot, already: true, title}`(새 칸 없음, 창만 앞으로), 6개가 차면 `{slot: -1, full: true}` — 화면이 알림 창을 띄운다. SSH 가 아니면 오류 "SSH 연결만 모니터링할 수 있습니다". 칸 정보에는 `serverKey`(저장된 서버 `host:{id}`, 즉석 접속 `target:{접속 대상 소문자}`)가 실린다 |
+| `monitor.remove` | 세션 id | (D183) 없음. 그 칸을 멈추고 비운다 |
+| `monitor.window` | `"open"` \| `"close"` \| `"status"` | (D183) `{open, count}` — close 는 모든 모니터링을 멈추고 창을 닫는다(묻는 것은 화면이 먼저) |
+| `monitor.export` | 세션 id | (D183) 저장한 경로 또는 null(취소). 그 칸의 표본을 .xlsx 로(behavior/monitor.md §5) |
+| `app.heartbeat` | | (D183) 없음. 본창 화면이 2초마다 보내는 "살아 있음" 신호(behavior/monitor.md §4) |
 | `app.notify` | 제목, 본문 | `boolean` — OS 알림(Windows 알림 센터)을 띄웠으면 true, 띄울 수 없는 환경이면 false, 실패하면 오류. 처음 부를 때 한 번 알림 준비를 한다. 출력 트리거가 앱 창에 포커스가 없을 때 쓴다 (behavior/terminal.md §10, 2026-11-27 D145) |
 
 ### SFTP·붙여넣기
@@ -160,4 +166,8 @@
 | `store.changed` | | 백엔드가 저장 데이터를 바꿨을 때(가져오기·동기화·비밀번호 저장 등) — 프런트가 다시 읽는다 |
 | `toast` | `{kind: ok\|error\|info, text}` | 백엔드가 띄우는 알림 |
 | `sync.status` | 동기화 상태 — **`sync.run` 의 결과와 같은 형태** `{state, message?, lastSync?, changed?}` | 동기화 종료마다 |
+| `monitor.state` | 칸 목록(표본 없이, `monitor.list` 의 slots 모양) (D183) | 칸을 넣고 빼거나 상태가 바뀔 때 |
+| `monitor.sample` | 세션 id, `{t, cpu, mem, disk?}` (D183 · `disk` = `{mounts: [{mount, pct, sizeKb, freeKb}]}` 사용률 높은 순, df 를 읽은 표본(약 1분마다)에만 D186) | 칸마다 표본 하나를 받을 때(주기마다) |
+| `monitor.window` | `{open}` (D183) | 모니터 창이 열리고 닫힐 때(본창 위쪽 아이콘의 켜진 모양) |
+| `monitor.dock` | `{side}` — `left`·`right`·`top`·`bottom`, 떠 있으면 빈 문자열 (D184) | 모니터 창이 본창에 붙거나 떨어질 때(칸 배치, ui/monitor.md §3). `monitor.list` 의 `dock` 도 같은 값 |
 | `update.available` | `{version, url, announce, store?}` | 새 버전 발견(announce 는 처음 발견했거나 수동 확인일 때 true. store 는 Microsoft Store 에서 찾았을 때만 true 로 붙는다) |

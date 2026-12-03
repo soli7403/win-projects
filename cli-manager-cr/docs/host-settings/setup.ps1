@@ -53,3 +53,11 @@ if (Test-Path $msstore) {
 } else {
     winget install --id 9P53PC5S0PHJ --source msstore --silent --accept-source-agreements --accept-package-agreements
 }
+
+# Claude Code CLI (07_claude-code-cli.md): official installer, per-user, no admin. Login is done by the user (run claude).
+$claudeExe = Join-Path $env:USERPROFILE '.local\bin\claude.exe'
+if (Test-Path $claudeExe) {
+    Write-Host "Claude Code CLI: already installed"
+} else {
+    Invoke-RestMethod https://claude.ai/install.ps1 | Invoke-Expression
+}
