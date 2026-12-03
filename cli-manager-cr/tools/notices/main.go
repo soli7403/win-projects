@@ -164,7 +164,11 @@ func npmPackages(szFrontendDir string) ([]component, error) {
 		}
 		slTexts, err := licenseTexts(szDir)
 		if err != nil {
-			return nil, fmt.Errorf("npm %s: %w", szName, err)
+			// npm 패키지에 라이선스 파일이 없지만 같은 저장소의 Go 모듈에 있는 경우(같은 라이선스).
+			slTexts, err = licenseFromGoModule(szName, err)
+			if err != nil {
+				return nil, fmt.Errorf("npm %s: %w", szName, err)
+			}
 		}
 		slOut = append(slOut, component{
 			szKind: "npm", szName: szName, szVersion: pPkg.M_szVersion,
@@ -194,6 +198,26 @@ func readPackageJson(szPath string) (*packageJson, error) {
 		return nil, fmt.Errorf("%s: %w", szPath, err)
 	}
 	return &pPkg, nil
+}
+
+// g_mapNpmLicenseFromGo 는 라이선스 파일 없이 배포되는 npm 패키지 → 같은 저장소의 Go 모듈이다.
+// @wailsio/runtime 은 wailsapp/wails 저장소의 화면 런타임으로 package.json 의 license 가 MIT 이고,
+// 저장소의 LICENSE 원문은 Go 모듈 github.com/wailsapp/wails/v3 에 들어 있다 (D182).
+var g_mapNpmLicenseFromGo = map[string]string{
+	"@wailsio/runtime": "github.com/wailsapp/wails/v3",
+}
+
+// licenseFromGoModule 은 g_mapNpmLicenseFromGo 에 있는 npm 패키지의 라이선스 원문을 그 Go 모듈 폴더에서 읽는다. 없으면 errOrig.
+func licenseFromGoModule(szNpm string, errOrig error) ([]string, error) {
+	szModule, bOk := g_mapNpmLicenseFromGo[szNpm]
+	if !bOk {
+		return nil, errOrig
+	}
+	arrDir, err := exec.Command("go", "list", "-m", "-f", "{{.Dir}}", szModule).Output()
+	if err != nil {
+		return nil, fmt.Errorf("go list -m %s: %w", szModule, err)
+	}
+	return licenseTexts(strings.TrimSpace(string(arrDir)))
 }
 
 // licenseTexts 는 폴더 바로 아래의 LICENSE·LICENCE·COPYING·NOTICE 파일 원문을 이름순으로 읽는다.

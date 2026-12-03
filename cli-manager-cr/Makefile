@@ -1,5 +1,9 @@
 # notices: 의존성을 바꾼 뒤 오픈소스 고지(THIRD_PARTY_NOTICES.md + 앱 복사본)를 다시 만든다 (D64).
-.PHONY: build test vet tidy notices
+.PHONY: build test vet tidy notices app
+
+# app: 실행 파일 build/bin/dariterm.exe (Wails v3 — 화면 빌드 → 아이콘·버전 리소스 → go build, D182). 개발 빌드는 tools/build.ps1 -Dev
+app:
+	powershell -NoProfile -ExecutionPolicy Bypass -File tools/build.ps1
 
 build:
 	go build ./...

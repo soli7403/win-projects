@@ -14,7 +14,7 @@ Set-Location $root
 if ($Version) {
   & (Join-Path $PSScriptRoot 'set-version.ps1') -Version $Version
 }
-# 결과물은 build\dist\ 에 둔다. wails build -clean 은 build\bin 을 비우므로 거기 두면 다음 빌드(설치 파일 등)에 지워진다.
+# 결과물은 build\dist\ 에 둔다(build\bin 은 빌드 산출물 자리).
 $dist = Join-Path $root 'build\dist'
 New-Item -ItemType Directory -Force $dist | Out-Null
 
@@ -27,9 +27,8 @@ $signtool = Join-Path $sdk.FullName 'x64\signtool.exe'
 $wails = Get-Content (Join-Path $root 'wails.json') -Raw -Encoding UTF8 | ConvertFrom-Json
 $ver = "$($wails.info.productVersion).0"
 
-# 1) 앱 빌드 (스토어판도 같은 실행 파일. 업데이트 확인은 배포 저장소가 없어 꺼져 있다 — D80)
-wails build -clean
-if ($LASTEXITCODE -ne 0) { throw "wails build 실패 ($LASTEXITCODE)" }
+# 1) 앱 빌드 (스토어판도 같은 실행 파일. 업데이트 확인은 배포 저장소가 없어 꺼져 있다 — D80). Wails v3 는 tools\build.ps1 (D182)
+& (Join-Path $PSScriptRoot 'build.ps1')
 
 # 2) 패키지 폴더 구성
 $layout = Join-Path $root 'build\msix-layout'
