@@ -9,13 +9,15 @@ import (
 	"time"
 	"unsafe"
 
-	"github.com/wailsapp/wails/v2/pkg/options"
+	"github.com/wailsapp/wails/v3/pkg/application"
 	"golang.org/x/sys/windows"
 )
 
-// Wails v2 의 단일 실행 잠금과 같은 이름·메시지를 쓴다(wails/v2/internal/frontend/desktop/windows/single_instance.go):
-// 뮤텍스 "wails-app-{id}sim", 메시지 창 클래스 "wails-app-{id}-sic"·이름 "wails-app-{id}-siw",
-// WM_COPYDATA 의 dwData 1542 에 SecondInstanceData JSON(UTF-16).
+// Wails v3 의 단일 실행 잠금과 같은 이름·메시지를 쓴다(wails/v3/pkg/application/single_instance_windows.go, D182):
+// 뮤텍스 "wails-app-{id}-sim", 메시지 창 클래스 "wails-app-{id}-sic"·이름 "wails-app-{id}-siw",
+// WM_COPYDATA 의 dwData 1542 에 SecondInstanceData JSON(UTF-16, 암호화 없음).
+// v3 도 두 번째 실행을 스스로 알리지만 메시지 전용 창을 FindWindow 로 찾아 못 찾고, 앞으로 가져올 권한도 넘기지 않으므로
+// 데이터를 열기 전에 이 코드가 먼저 넘겨준다.
 const (
 	g_ciWmCopyData          = 0x004A
 	g_cuiSingleInstanceData = 1542
@@ -45,7 +47,7 @@ type copyDataStruct struct {
 // 떠 있는 중이므로 true(두 번째로 데이터를 열지 않는다).
 func handOffToRunning(szLockId string) bool {
 	szBase := "wails-app-" + szLockId
-	hMutex, errOpen := windows.OpenMutex(windows.SYNCHRONIZE, false, windows.StringToUTF16Ptr(szBase+"sim"))
+	hMutex, errOpen := windows.OpenMutex(windows.SYNCHRONIZE, false, windows.StringToUTF16Ptr(szBase+"-sim"))
 	if errOpen != nil {
 		return false // 없음(ERROR_FILE_NOT_FOUND) 또는 열 수 없음: 첫 앱으로 뜬다
 	}
@@ -89,8 +91,8 @@ func sendSecondInstance(hWnd uintptr) {
 	if _, _, _ = g_procWindowPid.Call(hWnd, uintptr(unsafe.Pointer(&uiPid))); uiPid != 0 {
 		_, _, _ = g_procAllowFg.Call(uintptr(uiPid))
 	}
-	data := options.SecondInstanceData{Args: os.Args[1:]}
-	data.WorkingDirectory, _ = os.Getwd()
+	data := application.SecondInstanceData{Args: os.Args[1:]}
+	data.WorkingDir, _ = os.Getwd()
 	bJson, errJson := json.Marshal(data)
 	if errJson != nil {
 		return

@@ -10,6 +10,7 @@ import { useApp } from './app';
 import { useTraffic } from './traffic';
 import { relabel, t } from '../i18n';
 import { ackOutput } from '../lib/outputAck';
+import { confirmMonitorClose } from './monitor';
 
 export interface Tab {
   id: string;
@@ -335,6 +336,8 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
     const s = get();
     const tab = tabOf(s, tabId);
     if (!tab) return;
+    // 모니터링 중인 세션이 있으면 묻는다 — 닫으면 모니터링도 멈춘다 (D183).
+    if (!force && !(await confirmMonitorClose(sessionsIn(tab.root)))) return;
     for (const sid of sessionsIn(tab.root)) {
       try {
         await getBackend().invoke('session.close', [sid]);
@@ -413,13 +416,13 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
   },
 
   async closePane(paneId, force = false) {
-    void force;
     const s = get();
     const tid = tabIdOfPane(s.tabs, paneId);
     if (!tid) return;
     const tab = tabOf(s, tid)!;
     const pane = findPane(tab.root, paneId)!;
     const sid = pane.sessionId;
+    if (sid && !force && !(await confirmMonitorClose([sid]))) return;
     if (sid) {
       try {
         await getBackend().invoke('session.close', [sid]);

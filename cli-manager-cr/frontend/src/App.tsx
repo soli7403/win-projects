@@ -23,6 +23,7 @@ import { RequestDialogs } from './screens/RequestDialogs';
 import { startLayoutPersistence } from "./state/layoutSave";
 import { startImportSuggestion } from "./state/importSuggest";
 import { subscribeUpdateEvents, useUpdate } from './state/update';
+import { subscribeMonitorEvents } from './state/monitor';
 import { Settings } from './screens/Settings';
 import { ImportDialog } from './screens/ImportDialog';
 import { HelpDialog } from './screens/HelpDialog';
@@ -32,6 +33,12 @@ import { setOsLanguage, startLanguageSync } from './state/language';
 import { LanguagePicker } from './screens/LanguagePicker';
 import { UsagePicker } from './screens/UsagePicker';
 import { runStartupNotice, useLicense } from './state/license';
+
+/** 본창 화면의 "살아 있음" 신호(2초마다). 화면만 죽으면 백엔드가 모니터 창을 닫는다 (D183). */
+function startHeartbeat(): () => void {
+  const id = window.setInterval(() => void getBackend().invoke('app.heartbeat').catch(() => undefined), 2000);
+  return () => window.clearInterval(id);
+}
 
 export function App() {
   const t = useT();
@@ -65,6 +72,8 @@ export function App() {
         startTriggers(),
         startMacros(),
         subscribeUpdateEvents(),
+        subscribeMonitorEvents(),
+        startHeartbeat(),
         b.on('ui.request', (r: UiRequest) => useRequests.getState().push(r)),
       ];
       // OS 언어(백엔드가 알려 줌)는 첫 실행 언어 선택의 기본값과, 고르기 전 화면 언어로 쓴다.

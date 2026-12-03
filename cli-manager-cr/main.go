@@ -5,15 +5,15 @@ import (
 	"embed"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log"
+	"log/slog"
 	"sync"
 	"time"
 
-	"github.com/wailsapp/wails/v2"
-	"github.com/wailsapp/wails/v2/pkg/logger"
-	"github.com/wailsapp/wails/v2/pkg/options"
-	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
-	"github.com/wailsapp/wails/v2/pkg/runtime"
+	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
+	"github.com/wailsapp/wails/v3/pkg/services/notifications"
 
 	"dariterm/internal/app"
 )
@@ -21,31 +21,46 @@ import (
 //go:embed all:frontend/dist
 var gfsAssets embed.FS
 
-// Emitter 는 백엔드 이벤트를 Wails 이벤트로 보낸다. 시작 전에 온 이벤트는 버린다.
+// g_cszMainWindow 는 본창의 이름이다 (Wails v3 창 이름, D182).
+const g_cszMainWindow = "main"
+
+// Emitter 는 백엔드 이벤트를 Wails 이벤트로 보낸다. 앱이 시작되기 전에 온 이벤트는 버린다.
 type Emitter struct {
 	mtxData sync.Mutex
-	ctxApp  context.Context
+	pApp    *application.App
+	bReady  bool
 }
 
 // Emit 은 이벤트 이름과 값들을 프런트로 보낸다 (spec/ipc.md §4).
-// 값이 여러 개인 이벤트(session.data 등)는 인자를 따로 넘긴다 (프런트의 EventsOn 콜백 인자와 같다).
+// 값이 여러 개인 이벤트(session.data 등)도 있으므로 값들은 **언제나 배열 하나**로 싣는다 —
+// 프런트 어댑터(ipc/backend.ts)가 그 배열을 펼쳐 콜백 인자로 준다(v2 의 EventsOn 과 같은 모양).
 func (pEmitter *Emitter) Emit(szEvent string, anyData ...any) {
 	pEmitter.mtxData.Lock()
-	ctxApp := pEmitter.ctxApp
+	pApp, bReady := pEmitter.pApp, pEmitter.bReady
 	pEmitter.mtxData.Unlock()
-	if ctxApp != nil {
-		runtime.EventsEmit(ctxApp, szEvent, anyData...)
+	if !bReady || pApp == nil {
+		return
 	}
+	if anyData == nil {
+		anyData = []any{}
+	}
+	pApp.Event.Emit(szEvent, anyData)
 }
 
-func (pEmitter *Emitter) setContext(ctxApp context.Context) {
+func (pEmitter *Emitter) setApp(pApp *application.App) {
 	pEmitter.mtxData.Lock()
 	defer pEmitter.mtxData.Unlock()
-	pEmitter.ctxApp = ctxApp
+	pEmitter.pApp = pApp
+}
+
+func (pEmitter *Emitter) setReady() {
+	pEmitter.mtxData.Lock()
+	defer pEmitter.mtxData.Unlock()
+	pEmitter.bReady = true
 }
 
 // App 은 프런트에 노출하는 4개 메서드다 (spec/ipc.md §1).
-// 프런트는 window.go.main.App 으로 부른다. Wails Bind 대상은 main 패키지의 App 이어야 한다.
+// 프런트는 Wails v3 런타임으로 `main.App.Invoke` 처럼 이름으로 부른다(ipc/backend.ts). 바인딩 대상은 main 패키지의 App 이어야 한다.
 type App struct {
 	pService *app.Service
 }
@@ -83,86 +98,136 @@ func main() {
 	if handOffToRunning(szLockId) {
 		return
 	}
+	fsDist, errSub := fs.Sub(gfsAssets, "frontend/dist")
+	if errSub != nil {
+		log.Fatalf("assets: %v", errSub)
+	}
+	pApp := &App{}
+	var pMonitorWin *monitorWindow // 모니터 창(아래에서 만든다) — 창 메시지 가로채기가 끄는 도중 자석에 쓴다(D184)
 	emitter := &Emitter{}
+	winHost := &lifecycleWindow{szDataDir: szDataDir}
+
+	// 데이터를 열기 전에 Wails 앱을 만든다: 그 사이에 같은 폴더의 앱이 떠서 잠금을 잡았으면
+	// application.New 가 첫 앱에 알리고 이 프로세스를 끝낸다(SingleInstance).
+	wailsApp := application.New(application.Options{
+		Name:     "DariTerm",
+		Services: []application.Service{application.NewService(pApp)},
+		Assets: application.AssetOptions{
+			Handler: application.BundledAssetFileServer(fsDist),
+		},
+		SingleInstance: &application.SingleInstanceOptions{
+			UniqueID: szLockId,
+			OnSecondInstanceLaunch: func(application.SecondInstanceData) {
+				winHost.bringToFront()
+			},
+		},
+		LogLevel: slog.LevelError,
+		Windows: application.WindowsOptions{
+			AdditionalBrowserArgs: debugBrowserArgs(), // 개발 빌드에서만 값이 있다
+			WndProcInterceptor:    dockInterceptor(func() *monitorWindow { return pMonitorWin }),
+		},
+		OnShutdown: func() {
+			if winHost.pService == nil {
+				return
+			}
+			if errClose := winHost.pService.Close(); errClose != nil {
+				log.Printf("save on exit failed: %v", errClose)
+			}
+		},
+	})
+	emitter.setApp(wailsApp)
+
 	pService, errService := app.NewService(szDataDir, emitter)
 	if errService != nil {
 		log.Fatalf("%v", errService)
 	}
-	pApp := &App{pService: pService}
-	winHost := &lifecycleWindow{szDataDir: szDataDir, pService: pService}
+	pApp.pService = pService
+	winHost.pService = pService
+	winHost.pApp = wailsApp
 	pService.SetBackupDialogs(winHost)
-	iWidth, iHeight, bMaximised, wsSaved := initialWindow(pService, szDataDir)
-	startState := options.Normal
-	if bMaximised {
-		startState = options.Maximised
-	}
-	app.SetWindowControl(&wailsWindow{em: emitter})
 
-	errRun := wails.Run(&options.App{
-		Title:            "DariTerm",
-		Width:            iWidth,
-		WindowStartState: startState,
-		Height:           iHeight,
-		MinWidth:         900,
-		MinHeight:        560,
-		AssetServer: &assetserver.Options{
-			Assets: gfsAssets,
-		},
-		Bind:               []any{pApp},
-		SingleInstanceLock: singleInstanceLock(szLockId, winHost),
-		OnStartup: func(ctxApp context.Context) {
-			emitter.setContext(ctxApp)
-			winHost.setContext(ctxApp)
-		},
-		OnDomReady: func(ctxApp context.Context) {
-			winHost.placeWindow(wsSaved)
-		},
-		OnBeforeClose: func(ctxApp context.Context) bool {
-			return winHost.beforeClose(pService)
-		},
-		OnShutdown: func(ctxApp context.Context) {
-			if errClose := pService.Close(); errClose != nil {
-				log.Printf("save on exit failed: %v", errClose)
-			}
-		},
-		LogLevel: logger.ERROR,
+	iWidth, iHeight, bMaximised, wsSaved := initialWindow(pService, szDataDir)
+	startState := application.WindowStateNormal
+	if bMaximised {
+		startState = application.WindowStateMaximised
+	}
+	mainWin := wailsApp.Window.NewWithOptions(application.WebviewWindowOptions{
+		Name:      g_cszMainWindow,
+		Title:     "DariTerm",
+		Width:     iWidth,
+		Height:    iHeight,
+		MinWidth:  900,
+		MinHeight: 560,
+		URL:       "/",
+		// 화면이 우클릭을 직접 다룬다(칸 메뉴·붙여넣기). WebView 기본 메뉴(뒤로·새로 고침·검사)는 v2 처럼 끈다.
+		DefaultContextMenuDisabled: true,
+		StartState:                 startState,
 	})
-	if errRun != nil {
+	winHost.pMain = mainWin
+	app.SetWindowControl(&wailsWindow{pWin: winHost})
+	pMonitorWin = &monitorWindow{pHost: winHost}
+	app.SetMonitorHost(pMonitorWin) // 서버 모니터링 창 (D183)
+	// 모니터 창이 본창에 붙어 있으면 본창을 옮기거나 크기를 바꿀 때 따라간다 (자석, D184).
+	for _, evt := range []events.WindowEventType{events.Common.WindowDidMove, events.Common.WindowDidResize, events.Common.WindowRestore} {
+		mainWin.OnWindowEvent(evt, func(*application.WindowEvent) { pMonitorWin.followMain() })
+	}
+
+	// 앱이 시작되면 이벤트를 보내기 시작한다(v2 의 OnStartup 자리).
+	wailsApp.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
+		emitter.setReady()
+	})
+	// 화면이 준비되면 저장된 위치를 적용한다(v2 의 OnDomReady 자리). 새로 고침마다 오므로 한 번만.
+	var oncePlace sync.Once
+	mainWin.OnWindowEvent(events.Common.WindowRuntimeReady, func(*application.WindowEvent) {
+		oncePlace.Do(func() {
+			emitter.setReady()
+			winHost.placeWindow(wsSaved)
+		})
+	})
+	// 본창 닫기: 연결된 세션이 있으면 묻고, 닫기로 하면 앱 전체를 끝낸다(다른 창이 떠 있어도 — 모니터 창 등, D182).
+	mainWin.RegisterHook(events.Common.WindowClosing, func(pEvent *application.WindowEvent) {
+		if winHost.closing() {
+			return
+		}
+		if winHost.beforeClose() {
+			pEvent.Cancel()
+			return
+		}
+		winHost.markClosing()
+		pEvent.Cancel()
+		go wailsApp.Quit()
+	})
+
+	if errRun := wailsApp.Run(); errRun != nil {
 		log.Fatalf("app run failed: %v", errRun)
 	}
 }
 
-// context 는 시작 뒤의 Wails 컨텍스트를 돌려준다 (없으면 nil).
-func (pEmitter *Emitter) context() context.Context {
-	pEmitter.mtxData.Lock()
-	defer pEmitter.mtxData.Unlock()
-	return pEmitter.ctxApp
-}
-
-// wailsWindow 는 창 동작(최대화 토글, 원래 크기, OS 알림)을 Wails 런타임으로 한다.
+// wailsWindow 는 창 동작(최대화 토글, 원래 크기, OS 알림)을 Wails 창 API 로 한다.
 type wailsWindow struct {
-	em *Emitter
-	// 알림 준비는 처음 알림을 띄울 때 한 번만 한다 (트리거를 쓰지 않는 사용자에게는 레지스트리를 쓰지 않는다).
+	pWin *lifecycleWindow
+	// 알림 준비는 처음 알림을 띄울 때 한 번만 한다 (트리거를 쓰지 않는 사용자에게는 레지스트리를 쓰지 않는다, D145).
 	onceNotify sync.Once
+	pNotifier  *notifications.NotificationService
 	errNotify  error
 }
 
 // Notify 는 OS 알림을 띄운다 (출력 트리거, D145). Windows 는 알림 센터의 토스트다.
 func (pWin *wailsWindow) Notify(szTitle string, szBody string) error {
-	ctxApp := pWin.em.context()
-	if ctxApp == nil {
+	if pWin.pWin.main() == nil {
 		return errors.New("app not started")
 	}
 	pWin.onceNotify.Do(func() {
-		pWin.errNotify = runtime.InitializeNotifications(ctxApp)
+		pWin.pNotifier = notifications.New()
+		pWin.errNotify = pWin.pNotifier.ServiceStartup(context.Background(), application.ServiceOptions{})
 	})
 	if pWin.errNotify != nil {
 		return pWin.errNotify
 	}
-	if !runtime.IsNotificationAvailable(ctxApp) {
+	if bOk, errAuth := pWin.pNotifier.CheckNotificationAuthorization(); errAuth != nil || !bOk {
 		return errors.New("notifications unavailable")
 	}
-	return runtime.SendNotification(ctxApp, runtime.NotificationOptions{
+	return pWin.pNotifier.SendNotification(notifications.NotificationOptions{
 		ID:    fmt.Sprintf("dariterm-%d", time.Now().UnixNano()),
 		Title: szTitle,
 		Body:  szBody,
@@ -171,16 +236,16 @@ func (pWin *wailsWindow) Notify(szTitle string, szBody string) error {
 
 // ToggleMaximise 는 최대화 ↔ 복원을 바꾼다 (진짜 전체 화면 아님, spec/ipc.md §2).
 func (pWin *wailsWindow) ToggleMaximise() {
-	if ctxApp := pWin.em.context(); ctxApp != nil {
-		runtime.WindowToggleMaximise(ctxApp)
+	if pMain := pWin.pWin.main(); pMain != nil {
+		pMain.ToggleMaximise()
 	}
 }
 
 // ResetWindow 는 최대화를 풀고 1440×900 으로 가운데에 둔다 (lifecycle.md §4 [원래 크기로]).
 func (pWin *wailsWindow) ResetWindow() {
-	if ctxApp := pWin.em.context(); ctxApp != nil {
-		runtime.WindowUnmaximise(ctxApp)
-		runtime.WindowSetSize(ctxApp, 1440, 900)
-		runtime.WindowCenter(ctxApp)
+	if pMain := pWin.pWin.main(); pMain != nil {
+		pMain.UnMaximise()
+		pMain.SetSize(1440, 900)
+		pMain.Center()
 	}
 }

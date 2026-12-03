@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { formatDuration } from "../lib/format";
 import { findPane } from '../lib/layout';
-import { CircleHelp, Code, Link, Lock as LockIcon, LockOpen, PanelLeft, Settings, Unlink } from 'lucide-react';
+import { CircleHelp, Code, Link, Lock as LockIcon, LockOpen, PanelLeft, Settings, Unlink, Activity } from 'lucide-react';
 import { TabBar, TAB_MIME } from './TabBar';
 import { PaneTree } from './Panes';
 import { useWorkspace, isSplit } from '../state/workspace';
@@ -21,6 +21,7 @@ import { toggleRecording, useMacros } from '../state/macros';
 // 이 파일은 t 를 지역 변수 이름으로 쓰므로 번역 함수는 tr 로 가져온다(D75).
 import { relabel, t as tr, type MsgId } from '../i18n';
 import { usageShort, useUsageView } from './LicensePanel';
+import { toggleMonitorWindow, useMonitor } from '../state/monitor';
 
 /** 왼쪽 위 아이콘 묶음: 서버 목록 · 명령 모음 · 일괄 입력 · 설정 (앱 잠그기는 오른쪽 아래 상태 표시줄, D67). 서버 목록이 열려 있으면 가로, 접혀 있으면 세로 막대. */
 export function ToolRow({ vertical }: { vertical: boolean }) {
@@ -29,6 +30,7 @@ export function ToolRow({ vertical }: { vertical: boolean }) {
   const snippetsOpen = useUi((s) => s.snippetsOpen);
   const pushToast = useApp((s) => s.pushToast);
   const linkInput = useUi((s) => s.linkInput);
+  const monitorOpen = useMonitor((s) => s.windowOpen);
   const toggleLink = () => {
     useUi.getState().toggleLinkInput();
     pushToast({ kind: 'info', text: linkInput ? tr('shell.linkOff') : tr('shell.linkOn') });
@@ -72,6 +74,16 @@ export function ToolRow({ vertical }: { vertical: boolean }) {
       </button>
       <button className="icon-btn" title={tr('settings.title')} aria-label={tr('settings.title')} onClick={() => useUi.getState().openSettings()}>
         <Settings size={16} />
+      </button>
+      {/* 서버 모니터링 창 열기/닫기 (ui/monitor.md §1, D183) */}
+      <button
+        className={`icon-btn${monitorOpen ? ' on' : ''}`}
+        title={monitorOpen ? tr('mon.toolCloseTitle') : tr('mon.toolOpenTitle')}
+        aria-label={tr('mon.tool')}
+        aria-pressed={monitorOpen}
+        onClick={() => void toggleMonitorWindow()}
+      >
+        <Activity size={16} />
       </button>
       {/* 도움말 (ui/help.md §1, D155) */}
       <button className="icon-btn" title={tr('help.title')} aria-label={tr('help.title')} onClick={() => useUi.getState().openHelp()}>

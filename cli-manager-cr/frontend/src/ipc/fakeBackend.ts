@@ -114,6 +114,10 @@ export function createFakeBackend(): Backend {
   const lines = new Map<string, string>(); // 세션별 입력 중인 줄(흉내 터미널)
   let seq = 0;
 
+  let monSlots: { slot: number; sessionId: string; title: string; target: string; serverKey: string; state: string }[] = [];
+  const monSamples = new Map<string, { t: number; cpu: number; mem: number }[]>();
+  let monTimer: ReturnType<typeof setInterval> | undefined;
+  let monWindowOpen = false;
   const emit = (event: EventName, ...args: unknown[]) => {
     listeners.get(event)?.forEach((h) => h(...args));
     // 세션 전송량 흉내(D160): 실제 백엔드는 1초마다 묶어 보내지만 가짜는 출력·입력 때마다 곧바로 보낸다.
@@ -276,6 +280,56 @@ export function createFakeBackend(): Backend {
     'session.xmodemCancel': () => undefined,
     'session.ack': () => undefined,
     'session.forwards': () => [],
+    // 서버 모니터링(D183) 흉내: 칸을 넣으면 1초마다 가짜 표본을 monitor.sample 로 보낸다.
+    // 붙은 쪽은 화면 확인 스크립트가 window.__dtFakeDock 으로 정할 수 있다(가짜 백엔드에서만).
+    'monitor.list': () => ({ interval: 5, dock: String((globalThis as Record<string, unknown>).__dtFakeDock ?? ''), slots: monSlots.map((m) => ({ ...m, samples: monSamples.get(m.sessionId) ?? [] })) }),
+    'monitor.add': ([id]) => {
+      const sid = String(id);
+      const s = sessions.get(sid);
+      if (!s) throw new Error('세션이 없습니다');
+      const key = s.hostId ? `host:${s.hostId}` : `target:${s.target.toLowerCase()}`;
+      const have = monSlots.find((m) => m.sessionId === sid || m.serverKey === key);
+      if (have) return { slot: have.slot, already: true, title: have.title };
+      const used = new Set(monSlots.map((m) => m.slot));
+      const slot = [0, 1, 2, 3, 4, 5].find((i) => !used.has(i));
+      if (slot === undefined) return { slot: -1, full: true };
+      monSlots.push({ slot, sessionId: sid, title: s.title, target: s.target, serverKey: key, state: 'running' });
+      monSamples.set(sid, []);
+      emit('monitor.state', monSlots);
+      monWindowOpen = true;
+      emit('monitor.window', { open: true });
+      if (!monTimer) {
+        monTimer = setInterval(() => {
+          for (const m of monSlots) {
+            const sample: { t: number; cpu: number; mem: number; disk?: { mounts: { mount: string; pct: number; sizeKb: number; freeKb: number }[] } } = { t: Date.now(), cpu: Math.round(20 + 60 * Math.random()), mem: Math.round(40 + 20 * Math.random()) };
+            // 디스크 용량 흉내: 칸마다 다른 사용률(보통·주황·빨강을 보이게)
+            if ((monSamples.get(m.sessionId)?.length ?? 0) % 10 === 0) {
+              const top = [58, 84, 93][m.slot % 3];
+              sample.disk = { mounts: [{ mount: m.slot % 3 === 0 ? '/' : '/var', pct: top, sizeKb: 52403200, freeKb: Math.round(52403200 * (1 - top / 100)) }, { mount: '/boot', pct: 39, sizeKb: 1038336, freeKb: 638336 }] };
+            }
+            monSamples.get(m.sessionId)?.push(sample);
+            emit('monitor.sample', m.sessionId, sample);
+          }
+        }, 1000);
+      }
+      return { slot };
+    },
+    'monitor.remove': ([id]) => {
+      monSlots = monSlots.filter((m) => m.sessionId !== String(id));
+      emit('monitor.state', monSlots);
+    },
+    'monitor.window': ([op]) => {
+      if (op === 'open') monWindowOpen = true;
+      if (op === 'close') {
+        monWindowOpen = false;
+        monSlots = [];
+        emit('monitor.state', monSlots);
+      }
+      if (op !== 'status') emit('monitor.window', { open: monWindowOpen });
+      return { open: monWindowOpen, count: monSlots.length };
+    },
+    'monitor.export': () => null,
+    'app.heartbeat': () => undefined,
     // 서버 OS 읽기(D178) 흉내: 지금 창에 명령과 결과를 보이고, 저장된 서버면 서버 항목의 os 에 저장한다.
     'session.readOs': ([id]) => {
       const s = sessions.get(String(id));

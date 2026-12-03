@@ -1,12 +1,14 @@
 // 설정 4 · 연결. 근거: spec/ui/settings.md §4, spec/behavior/lifecycle.md §3.
 // 세션 로그 항목은 "로그" 구역(SettingsLog.tsx)으로 옮겼다 (D120).
-import { ToggleRow } from '../ui/Controls';
-import { useSetting, Group } from './Settings';
+import { Field, ToggleRow } from '../ui/Controls';
+import { NumberField, useSetting, Group } from './Settings';
+import { saveSettings } from '../state/settings';
 import { t } from '../i18n';
 
 export function SettingsConnection() {
   const [autoReconnect, setAutoReconnect] = useSetting('autoReconnect');
   const [restoreLayout, setRestoreLayout] = useSetting('restoreLayout');
+  const [monitorSec] = useSetting('monitorIntervalSec');
 
   return (
     <Group>
@@ -22,6 +24,17 @@ export function SettingsConnection() {
         checked={restoreLayout}
         onChange={setRestoreLayout}
       />
+      {/* 서버 모니터링 주기 (ui/settings.md §4, D183) */}
+      <Field label={t('mon.intervalLabel')} help={t('mon.intervalHelp')}>
+        <NumberField
+          label={t('mon.intervalLabel')}
+          value={Number(monitorSec) || 5}
+          min={1}
+          max={60}
+          fallback={5}
+          onCommit={(v) => void saveSettings({ monitorIntervalSec: v })}
+        />
+      </Field>
     </Group>
   );
 }

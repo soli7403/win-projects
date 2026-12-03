@@ -39,7 +39,7 @@ describe('정보 화면 — 참고한 프로젝트 고지 (D63)', () => {
     // 내 코드는 독점 라이선스(D64), 오픈소스 구성 요소 고지가 앱 안에 있다.
     expect(screen.getByText('독점 소프트웨어 · Copyright © 2026 YangHun Lee (kai). All rights reserved.')).toBeTruthy();
     const oss = detailText(container, '오픈소스 라이선스 보기');
-    expect(oss).toContain('github.com/wailsapp/wails/v2');
+    expect(oss).toContain('github.com/wailsapp/wails/v3');
     expect(oss).toContain('@xterm/xterm');
   });
 });

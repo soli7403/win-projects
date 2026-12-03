@@ -420,3 +420,37 @@ button { font: inherit; color: inherit; }
   padding: 5px; border-radius: 8px; background: var(--panel); border: 1px solid var(--border); box-shadow: var(--shadow);
 }
 .find-bar .input { width: 220px; height: 28px; }
+
+/* 서버 모니터링 (ui/monitor.md, D183·D184): 창 머리글 아이콘, 모니터 창의 칸과 꺾은선 */
+.pane-mon.on { color: var(--accent); }
+.mon-app { height: 100vh; display: flex; flex-direction: column; background: var(--bg); color: var(--fg); padding: 6px; box-sizing: border-box; }
+.mon-grid-wrap { flex: 1; min-height: 0; display: grid; gap: 6px; }
+.mon-grid-wrap.grid { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); }
+.mon-grid-wrap.vertical { grid-template-columns: minmax(0, 1fr); grid-template-rows: repeat(var(--mon-n), minmax(0, 1fr)); }
+.mon-grid-wrap.horizontal { grid-template-columns: repeat(var(--mon-n), minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr); }
+.mon-slot { border: 1px solid var(--border); border-radius: 8px; background: var(--panel); display: flex; flex-direction: column; min-height: 0; min-width: 0; padding: 5px 7px; gap: 3px; }
+.mon-slot.empty { align-items: center; justify-content: center; color: var(--fg-3); border-style: dashed; font-size: 12px; gap: 6px; text-align: center; }
+.mon-head { display: flex; align-items: center; gap: 6px; font-size: 12px; min-width: 0; flex-wrap: wrap; row-gap: 2px; }
+.mon-name { flex: 1 1 120px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mon-now { display: flex; gap: 8px; font-variant-numeric: tabular-nums; white-space: nowrap; font-weight: 600; }
+.mon-v.cpu { color: #4f8cff; }
+.mon-v.mem { color: #22c55e; }
+/* 디스크 용량(가장 찬 곳 하나): 보통 글자색, 80% 이상 주황, 90% 이상 빨강 (D186) */
+.mon-v.disk { color: var(--fg-2); }
+.mon-v.disk.warn { color: var(--warn); }
+.mon-v.disk.danger { color: var(--danger); }
+.mon-state { font-size: 11px; color: var(--fg-3); }
+.mon-state.error { color: var(--danger); }
+.mon-chart { position: relative; flex: 1; min-height: 36px; display: flex; flex-direction: column; }
+.mon-chart svg { flex: 1; width: 100%; min-height: 0; background: var(--panel-2); border: 1px solid var(--fg-3); border-radius: 4px; box-sizing: border-box; }
+.mon-grid { stroke: var(--fg-3); stroke-opacity: 0.55; stroke-width: 1; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
+/* 눈금 글자(75·50·25%): 그래프 왼쪽 끝, 줄 바로 위 — 최신 값이 그려지는 오른쪽과 겹치지 않게 */
+.mon-ticks { position: absolute; inset: 0; pointer-events: none; }
+.mon-ticks span { position: absolute; left: 4px; transform: translateY(-100%); font-size: 9px; line-height: 1; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+.mon-line { fill: none; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.mon-line.cpu { stroke: #4f8cff; }
+.mon-line.mem { stroke: #22c55e; }
+.mon-dot.cpu { fill: #4f8cff; }
+.mon-dot.mem { fill: #22c55e; }
+.mon-cursor { stroke: var(--fg-3); stroke-width: 1; vector-effect: non-scaling-stroke; stroke-dasharray: 2 2; }
+.mon-tip { position: absolute; top: 4px; background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 3px 6px; font-size: 11px; white-space: nowrap; pointer-events: none; font-variant-numeric: tabular-nums; z-index: 2; }

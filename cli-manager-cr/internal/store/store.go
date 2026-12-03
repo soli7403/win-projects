@@ -77,6 +77,8 @@ var g_mapSettingsDefault = map[string]any{
 	"usageSince":       0,
 	"licenseKey":       "",
 	"domainNoticeDone": false,
+	// D183: 서버 모니터링 주기(초, 1~60). 모니터 창의 칸마다 이 주기로 CPU·메모리를 읽는다 (behavior/monitor.md).
+	"monitorIntervalSec": 5,
 }
 
 // g_slArrayKeys 는 값이 항상 배열이어야 하는 최상위 키다 (data/store.md §1).

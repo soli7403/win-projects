@@ -67,6 +67,7 @@ export const DEFAULT_SETTINGS: Settings = {
   usageSince: 0,
   licenseKey: '',
   domainNoticeDone: false,
+  monitorIntervalSec: 5,
 };
 
 /** label 은 문구 키(D75) — 그릴 때 t() 로 바꾼다. */

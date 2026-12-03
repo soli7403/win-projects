@@ -1,7 +1,8 @@
 // 프런트↔백엔드 어댑터. 근거: spec/ipc.md §1, §4.
-// 백엔드는 Wails 가 노출하는 전역 객체로 호출한다. 전역 객체의 정확한 이름과 이벤트 구독 함수는
-// 명세에 없으므로(spec/QUESTIONS.md Q1) 아래 실제 어댑터는 Wails v2 관례(window.go.main.App, window.runtime)를 가정한다.
-// 해당 전역이 없으면 가짜 백엔드(fakeBackend.ts)를 쓴다(개발 서버·테스트).
+// 백엔드는 Wails v3 런타임(@wailsio/runtime)으로 부른다(D182): 메서드는 이름(`main.App.Invoke` 등)으로 부르고,
+// 이벤트는 Events.On 으로 받는다. 백엔드는 이벤트 값들을 언제나 배열 하나로 실어 보내므로(main.go Emitter)
+// 여기서 펼쳐 콜백 인자로 준다 — 화면 코드는 v2 때와 같은 (…args) 모양으로 받는다.
+// Wails 가 넣는 전역(window._wails.invoke)이 없으면 가짜 백엔드(fakeBackend.ts)를 쓴다(개발 서버·테스트).
 
 import { t } from '../i18n';
 import { createInputQueue } from './inputQueue';
@@ -17,7 +18,11 @@ export type EventName =
   | 'store.changed'
   | 'toast'
   | 'sync.status'
-  | 'update.available';
+  | 'update.available'
+  | 'monitor.state'
+  | 'monitor.sample'
+  | 'monitor.window'
+  | 'monitor.dock';
 
 export type EventHandler = (...args: any[]) => void;
 
@@ -48,9 +53,34 @@ interface WailsRuntime {
 
 declare global {
   interface Window {
-    go?: { main?: { App?: WailsAppBinding } };
-    runtime?: WailsRuntime;
+    /** Wails v3 가 창마다 넣는 전역. invoke 가 있으면 실제 앱 안이다. */
+    _wails?: { invoke?: unknown };
   }
+}
+
+/** 백엔드 Go 메서드의 이름(Wails v3 바인딩: 패키지.타입.메서드). */
+const APP_METHOD = (name: keyof WailsAppBinding) => `main.App.${name}`;
+
+/** 이벤트 값(배열 하나)을 콜백 인자로 펼친다. 배열이 아니면(다른 출처) 그 값 하나로. */
+export function eventArgs(data: unknown): unknown[] {
+  if (Array.isArray(data)) return data;
+  return data === undefined || data === null ? [] : [data];
+}
+
+/** @wailsio/runtime 을 v2 모양의 바인딩·런타임으로 감싼다. 런타임은 실제 앱 안에서만 불러온다(가짜 백엔드·시험에서는 안 씀). */
+async function loadWailsV3(): Promise<{ app: WailsAppBinding; runtime: WailsRuntime }> {
+  const { Call, Events } = await import('@wailsio/runtime');
+  const call = (name: keyof WailsAppBinding, ...args: unknown[]) => Call.ByName(APP_METHOD(name), ...args) as Promise<any>;
+  const app: WailsAppBinding = {
+    Invoke: (channel, argsJson) => call('Invoke', channel, argsJson),
+    TermInput: (sessionId, text) => call('TermInput', sessionId, text),
+    TermResize: (sessionId, cols, rows) => void call('TermResize', sessionId, cols, rows).catch(() => undefined),
+    Reply: (requestId, valueJson) => void call('Reply', requestId, valueJson).catch(() => undefined),
+  };
+  const runtime: WailsRuntime = {
+    EventsOn: (event, cb) => Events.On(event, (ev: { data: unknown }) => cb(...eventArgs(ev.data))),
+  };
+  return { app, runtime };
 }
 
 function errorMessage(e: unknown): string {
@@ -96,7 +126,7 @@ export function setBackend(b: Backend | null): void {
 }
 
 export function isRealBackend(): boolean {
-  return typeof window !== 'undefined' && !!window.go?.main?.App;
+  return typeof window !== 'undefined' && !!window._wails?.invoke;
 }
 
 /**
@@ -110,7 +140,8 @@ export function initBackend(): Promise<void> {
   if (!initPromise) {
     initPromise = (async () => {
       if (isRealBackend()) {
-        current = createWailsBackend(window.go!.main!.App!, window.runtime);
+        const { app, runtime } = await loadWailsV3();
+        current = createWailsBackend(app, runtime);
         return;
       }
       const { createFakeBackend } = await import('./fakeBackend');

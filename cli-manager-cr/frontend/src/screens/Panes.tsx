@@ -1,6 +1,6 @@
 // 칸·분할 화면. 근거: spec/ui/panes.md §2, §4(크기 조절), §7(끌어 놓기), spec/ui/tokens.md §3(칸·분할선).
 import { useRef, useState, type DragEvent, type PointerEvent as RPointerEvent, type ReactNode } from 'react';
-import { Link, Rows2, Square, RotateCw, X, Search, ZoomIn, Image as ImageIcon, ArrowLeftRight } from 'lucide-react';
+import { Link, Rows2, Square, RotateCw, X, Search, ZoomIn, Image as ImageIcon, ArrowLeftRight, Activity } from 'lucide-react';
 import type { LayoutNode, PaneNode, SplitNode, Dir } from '../lib/layout';
 import { edgeToSplit, edgeZone, findPane, paneIds, type Edge } from '../lib/layout';
 import { groupOf, useWorkspace, type Tab } from "../state/workspace";
@@ -14,6 +14,7 @@ import { getBackend, errorMessage } from '../ipc/backend';
 import type { MenuItem } from '../state/ui';
 import type { HostOs, SessionInfo } from '../ipc/types';
 import { OS_PROBE_COMMAND, hasOsButton, shownOs } from '../lib/osProbe';
+import { addMonitor, monitorServerKey, useMonitor } from '../state/monitor';
 import { isFileDrag, hoverStart, hoverEnd, dropFiles } from './fileDrag';
 // 이 파일은 t 를 지역 변수 이름으로 쓰므로 번역 함수는 tr 로 가져온다(D75).
 import { relabel, t as tr } from '../i18n';
@@ -143,6 +144,32 @@ export function PaneTraffic({ sessionId, live }: { sessionId: string; live: bool
       <span className="v" aria-hidden="true">↑{formatBytesCompact(nOut)}</span>
       <span className="v" aria-hidden="true">↓{formatBytesCompact(nIn)}</span>
     </span>
+  );
+}
+
+/**
+ * 창 머리글의 와드(모니터) 아이콘 (ui/monitor.md §1, D183): SSH 창에만. 누르면 이 서버를 모니터 창의 빈 첫 칸에 넣고 창을 띄운다
+ * (모니터 창이 없으면 새로 뜨고 1번 칸). 이미 모니터링 중이면 켜진 모양이고 누르면 모니터 창을 앞으로. 6개가 차면 알림 창.
+ */
+export function PaneMonitorButton({ info }: { info: SessionInfo }) {
+  // 같은 서버를 연 다른 창이 모니터링 중이어도 켜진 모양(서버 하나에 모니터링 하나)
+  const key = monitorServerKey(info);
+  const watched = useMonitor((s) => s.slots.some((x) => x.sessionId === info.id || (!!x.serverKey && x.serverKey === key)));
+  const connected = info.state === 'connected';
+  const title = watched ? tr('mon.paneOn') : connected ? tr('mon.paneAdd') : tr('mon.paneNeedConnect');
+  return (
+    <button
+      className={`icon-btn small pane-mon${watched ? ' on' : ''}`}
+      title={title}
+      aria-label={title}
+      aria-pressed={watched}
+      disabled={!connected && !watched}
+      data-testid="pane-monitor"
+      onMouseDown={(e) => e.stopPropagation()}
+      onClick={() => void addMonitor(info.id)}
+    >
+      <Activity size={12} />
+    </button>
   );
 }
 
@@ -354,6 +381,7 @@ function PaneView({ tab, pane, total }: { tab: Tab; pane: PaneNode; total: numbe
         {linkInput && hasSession && <Link size={12} color="var(--warn)" aria-label={tr('pane.broadcasting')} className="pane-link" />}
         {info && <span className="faint small pane-target">{info.target}</span>}
         {hasOsButton(info) && <PaneOsButton info={info!} />}
+        {info?.protocol === 'ssh' && <PaneMonitorButton info={info} />}
         {forwards.length > 0 && (
           <button
             className={`pane-fwd${fwdFailed ? ' failed' : ''}`}

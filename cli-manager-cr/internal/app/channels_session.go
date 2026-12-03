@@ -153,6 +153,9 @@ func (pService *Service) registerSession() {
 		if errArg != nil {
 			return nil, errArg
 		}
+		if pService.pMonitor != nil {
+			pService.pMonitor.pMgr.Remove(szId) // 세션을 닫으면 그 모니터링도 닫는다 (D183)
+		}
 		pService.pSessions.Close(szId)
 		return nil, nil
 	})

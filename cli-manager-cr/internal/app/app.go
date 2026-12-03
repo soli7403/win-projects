@@ -32,6 +32,7 @@ type Service struct {
 	pUpdate   *updateState
 	pLock     *lockState
 	pLogClean *logclean.Cleaner
+	pMonitor  *monitorState // 서버 모니터링 (D183)
 }
 
 // G_ciSessionLogKeepDaysDefault 는 설정 sessionLogKeepDays 의 기본값이다 (data/store.md, session.md §6).
@@ -101,6 +102,7 @@ func NewService(szDataDir string, emitter ipc.Emitter) (*Service, error) {
 	pService.startSyncLoop()
 	pService.registerSftp()
 	pService.registerClipboard()
+	pService.registerMonitor()
 	pService.startLogClean()
 	return pService, nil
 }
@@ -130,6 +132,7 @@ func (pService *Service) Router() *ipc.Router {
 
 // Close 는 종료 시 store 를 즉시 저장하고 볼트를 잠근다.
 func (pService *Service) Close() error {
+	pService.stopMonitor()
 	pService.stopSync()
 	pService.stopAutoLock()
 	pService.stopUpdate()
@@ -165,6 +168,7 @@ func (pService *Service) registerStore() {
 		bAnsiBefore := pService.settingBool("sessionLogAnsi", false)
 		errPatch := pService.pStore.Patch(mapPatch)
 		pService.applyLanguage()
+		pService.applyMonitorInterval()
 		if bLogNow := pService.settingBool("sessionLog", false); bLogNow != bLogBefore {
 			// "터미널 출력 기록"을 바꾸면 열려 있는 세션에도 곧바로 적용한다 (session.md §6, D99).
 			pService.pSessions.SetLogging(bLogNow)

@@ -1,38 +1,46 @@
 package main
 
 import (
-	"context"
 	"dariterm/internal/i18n"
 	"encoding/json"
 	"os"
 	"path/filepath"
 	"sync"
 
-	"github.com/wailsapp/wails/v2/pkg/runtime"
+	"github.com/wailsapp/wails/v3/pkg/application"
 
 	"dariterm/internal/app"
 )
 
-// lifecycleWindow 는 창 상태, 종료 확인, 백업 대화상자를 Wails 런타임으로 구현한다 (lifecycle.md §4·§5, app.BackupDialogs).
+// lifecycleWindow 는 창 상태, 종료 확인, 백업 대화상자를 Wails v3 창 API 로 구현한다 (lifecycle.md §4·§5, app.BackupDialogs).
 type lifecycleWindow struct {
 	mtxData   sync.Mutex
-	ctxApp    context.Context
+	pApp      *application.App
+	pMain     *application.WebviewWindow
 	szDataDir string
 	pService  *app.Service
+	bClosing  bool // 종료를 확정했다 — 그 뒤의 창 닫기는 묻지 않는다
 }
 
-// setContext 는 시작 때 Wails 컨텍스트를 받는다.
-func (pWin *lifecycleWindow) setContext(ctxApp context.Context) {
+// main 은 본창을 돌려준다 (만들기 전이면 nil).
+func (pWin *lifecycleWindow) main() *application.WebviewWindow {
 	pWin.mtxData.Lock()
 	defer pWin.mtxData.Unlock()
-	pWin.ctxApp = ctxApp
+	return pWin.pMain
 }
 
-// context 는 현재 Wails 컨텍스트를 돌려준다.
-func (pWin *lifecycleWindow) context() context.Context {
+// closing 은 종료를 확정했는지다.
+func (pWin *lifecycleWindow) closing() bool {
 	pWin.mtxData.Lock()
 	defer pWin.mtxData.Unlock()
-	return pWin.ctxApp
+	return pWin.bClosing
+}
+
+// markClosing 은 종료를 확정한다.
+func (pWin *lifecycleWindow) markClosing() {
+	pWin.mtxData.Lock()
+	defer pWin.mtxData.Unlock()
+	pWin.bClosing = true
 }
 
 // rememberWindow 는 설정 "창 크기·위치 기억"을 읽는다 (기본 켬).
@@ -67,44 +75,43 @@ func initialWindow(pService *app.Service, szDataDir string) (iW int, iH int, bMa
 
 // placeWindow 는 화면이 준비되면 저장된 위치를 적용한다 (화면 밖이면 가운데, lifecycle.md §4).
 func (pWin *lifecycleWindow) placeWindow(ws app.WindowState) {
-	ctxApp := pWin.context()
-	if ctxApp == nil {
+	pMain := pWin.main()
+	if pMain == nil {
 		return
 	}
 	if !rememberWindow(pWin.pService) || !ws.M_bHasPos {
-		runtime.WindowCenter(ctxApp)
+		pMain.Center()
 		return
 	}
 	iScreenW, iScreenH := 0, 0
-	if slScreens, errScreens := runtime.ScreenGetAll(ctxApp); errScreens == nil {
-		for _, screen := range slScreens {
-			if screen.IsPrimary {
-				iScreenW, iScreenH = screen.Width, screen.Height
-			}
-		}
+	if pPrimary := pWin.pApp.Screen.GetPrimary(); pPrimary != nil {
+		iScreenW, iScreenH = pPrimary.Size.Width, pPrimary.Size.Height
 	}
 	iX, iY, bCenter := app.StartupPlacement(ws, iScreenW, iScreenH)
 	if bCenter {
-		runtime.WindowCenter(ctxApp)
+		pMain.Center()
 		return
 	}
-	runtime.WindowSetPosition(ctxApp, iX, iY)
+	pMain.SetPosition(iX, iY)
 }
 
 // beforeClose 는 창 닫기 요청을 처리한다. 세션이 있으면 확인하고, 취소하면 true(닫지 않음)를 돌려준다.
-func (pWin *lifecycleWindow) beforeClose(pService *app.Service) bool {
-	ctxApp := pWin.context()
+func (pWin *lifecycleWindow) beforeClose() bool {
+	pService := pWin.pService
 	slConnected := app.ConnectedSessions(pService.SessionInfos())
 	if app.NeedsCloseConfirm(len(slConnected)) {
-		szChoice, errDialog := runtime.MessageDialog(ctxApp, runtime.MessageDialogOptions{
-			Type:          runtime.QuestionDialog,
-			Title:         "DariTerm",
-			Message:       app.CloseConfirmText(len(slConnected), app.CountKeepSessions(slConnected)),
-			Buttons:       []string{i18n.T("be.close.quit"), i18n.T("common.cancel")},
-			DefaultButton: i18n.T("common.cancel"),
-			CancelButton:  i18n.T("common.cancel"),
-		})
-		if !app.IsQuitChoice(szChoice, errDialog != nil) {
+		szQuit, szCancel := i18n.T("be.close.quit"), i18n.T("common.cancel")
+		szChoice := ""
+		dlg := pWin.pApp.Dialog.Question().
+			SetTitle("DariTerm").
+			SetMessage(app.CloseConfirmText(len(slConnected), app.CountKeepSessions(slConnected)))
+		if pMain := pWin.main(); pMain != nil {
+			dlg.AttachToWindow(pMain)
+		}
+		dlg.AddButton(szQuit).OnClick(func() { szChoice = szQuit })
+		dlg.AddButton(szCancel).OnClick(func() { szChoice = szCancel }).SetAsDefault().SetAsCancel()
+		dlg.Show() // 버튼 콜백까지 끝난 뒤 돌아온다
+		if !app.IsQuitChoice(szChoice, false) {
 			return true
 		}
 	}
@@ -116,22 +123,29 @@ func (pWin *lifecycleWindow) beforeClose(pService *app.Service) bool {
 
 // saveWindow 는 닫기 직전의 창 상태를 window.json 에 저장한다 (최대화면 일반 상태를 보존).
 func (pWin *lifecycleWindow) saveWindow() {
-	ctxApp := pWin.context()
+	pMain := pWin.main()
+	if pMain == nil {
+		return
+	}
 	prev, bHave := app.LoadWindowState(pWin.szDataDir)
-	bMaximised := runtime.WindowIsMaximised(ctxApp)
-	iX, iY := runtime.WindowGetPosition(ctxApp)
-	iW, iH := runtime.WindowGetSize(ctxApp)
+	bMaximised := pMain.IsMaximised()
+	iX, iY := pMain.Position()
+	iW, iH := pMain.Size()
 	_ = app.SaveWindowState(pWin.szDataDir, app.CloseState(prev, bHave, iX, iY, iW, iH, bMaximised))
 }
 
 // SaveFile 은 백업 저장 대화상자를 연다 (기본 폴더는 문서 폴더). 취소하면 bOk=false.
 func (pWin *lifecycleWindow) SaveFile(szDefaultName string, szFilterName string, szPattern string) (string, bool) {
-	szPath, errDialog := runtime.SaveFileDialog(pWin.context(), runtime.SaveDialogOptions{
-		Title:            i18n.T("be.dlg.saveBackup"),
-		DefaultDirectory: documentsDir(),
-		DefaultFilename:  szDefaultName,
-		Filters:          []runtime.FileFilter{{DisplayName: szFilterName, Pattern: szPattern}},
-	})
+	opt := &application.SaveFileDialogOptions{
+		Title:     i18n.T("be.dlg.saveBackup"),
+		Directory: documentsDir(),
+		Filename:  szDefaultName,
+		Filters:   []application.FileFilter{{DisplayName: szFilterName, Pattern: szPattern}},
+	}
+	if pMain := pWin.main(); pMain != nil {
+		opt.Window = pMain
+	}
+	szPath, errDialog := pWin.pApp.Dialog.SaveFileWithOptions(opt).PromptForSingleSelection()
 	if errDialog != nil || szPath == "" {
 		return "", false
 	}
@@ -140,10 +154,15 @@ func (pWin *lifecycleWindow) SaveFile(szDefaultName string, szFilterName string,
 
 // OpenFile 은 백업 열기 대화상자를 연다. 취소하면 bOk=false.
 func (pWin *lifecycleWindow) OpenFile(szFilterName string, szPattern string) (string, bool) {
-	szPath, errDialog := runtime.OpenFileDialog(pWin.context(), runtime.OpenDialogOptions{
-		Title:   i18n.T("be.dlg.openBackup"),
-		Filters: []runtime.FileFilter{{DisplayName: szFilterName, Pattern: szPattern}},
-	})
+	opt := &application.OpenFileDialogOptions{
+		Title:          i18n.T("be.dlg.openBackup"),
+		CanChooseFiles: true,
+		Filters:        []application.FileFilter{{DisplayName: szFilterName, Pattern: szPattern}},
+	}
+	if pMain := pWin.main(); pMain != nil {
+		opt.Window = pMain
+	}
+	szPath, errDialog := pWin.pApp.Dialog.OpenFileWithOptions(opt).PromptForSingleSelection()
 	if errDialog != nil || szPath == "" {
 		return "", false
 	}

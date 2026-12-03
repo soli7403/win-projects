@@ -70,7 +70,17 @@ export const useApp = create<AppState>((set, get) => ({
 
   async boot() {
     try {
-      await Promise.all([get().refreshStore(), get().refreshVault()]);
+      // 창이 막 뜬 순간의 첫 호출이 한 번 실패하는 경우가 있어(Wails v3 실제 앱에서 한 번 관찰, D182) 짧게 다시 시도한다.
+      // 끝내 실패하면 지금처럼 알림을 띄운다.
+      for (let attempt = 0; ; attempt++) {
+        try {
+          await Promise.all([get().refreshStore(), get().refreshVault()]);
+          break;
+        } catch (e) {
+          if (attempt >= 3) throw e;
+          await new Promise((r) => setTimeout(r, 400));
+        }
+      }
     } catch (e) {
       get().pushToast({ kind: 'error', text: errorMessage(e) });
     } finally {

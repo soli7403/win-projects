@@ -210,6 +210,8 @@ export interface Settings {
   licenseKey: string;
   /** 회사 PC 안내를 이미 보였는지. */
   domainNoticeDone: boolean;
+  /** 서버 모니터링 주기(초, 1~60, behavior/monitor.md, D183). */
+  monitorIntervalSec: number;
   [extra: string]: unknown;
 }
 

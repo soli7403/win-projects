@@ -35,6 +35,7 @@
     "licenseKey": "",
     "lineHeight": 1.15,
     "maxVerticalSplits": 3,
+    "monitorIntervalSec": 5,
     "osc52Copy": true,
     "recentCollapsed": false,
     "rememberWindow": true,

@@ -18,7 +18,7 @@ func TestHandOffToRunning(t *testing.T) {
 	if handOffToRunning(szId) {
 		t.Fatal("떠 있는 앱이 없으면 false")
 	}
-	hMutex, errCreate := windows.CreateMutex(nil, false, windows.StringToUTF16Ptr("wails-app-"+szId+"sim"))
+	hMutex, errCreate := windows.CreateMutex(nil, false, windows.StringToUTF16Ptr("wails-app-"+szId+"-sim"))
 	if errCreate != nil {
 		t.Fatal(errCreate)
 	}
