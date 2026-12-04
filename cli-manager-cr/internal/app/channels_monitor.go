@@ -217,7 +217,7 @@ func (pService *Service) registerMonitor() {
 		pState.mtxBeat.Unlock()
 		return nil, nil
 	})
-	go pService.watchHeartbeat(pState, g_durHeartbeatLimit) // 한계는 띄우는 쪽에서 읽는다(고루틴 안에서 읽으면 시험이 바꾸는 값과 race)
+	// 감시 고루틴(watchHeartbeat)은 NewService 가 통합 로그까지 등록한 뒤 띄운다(KI-021 ②).
 }
 
 // watchHeartbeat 는 모니터 창이나 통합 로그 창이 떠 있는 동안 본창 신호를 본다.
@@ -235,10 +235,17 @@ func (pService *Service) watchHeartbeat(pState *monitorState, durLimit time.Dura
 		logHost := mergedLogHost()
 		bMonitorOpen := host != nil && host.MonitorWindowOpen()
 		bLogOpen := logHost != nil && logHost.MergedLogWindowOpen()
-		if host == nil || (!bMonitorOpen && !bLogOpen) {
+		if !bMonitorOpen && !bLogOpen {
 			continue
 		}
-		if host.MainWindowMinimised() {
+		// 본창 최소화는 등록된 호스트 어느 쪽이든 알려 준다(통합 로그 창만 등록된 경우도 감시, KI-021 ①).
+		bMinimised := false
+		if host != nil {
+			bMinimised = host.MainWindowMinimised()
+		} else if logHost != nil {
+			bMinimised = logHost.MainWindowMinimised()
+		}
+		if bMinimised {
 			pState.mtxBeat.Lock()
 			pState.tLastBeat = time.Now() // 되살린 뒤 바로 닫지 않게
 			pState.mtxBeat.Unlock()

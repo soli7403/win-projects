@@ -86,7 +86,13 @@ func (pManager *Manager) StartTraffic(durInterval time.Duration) {
 					return
 				case <-ticker.C:
 				}
-				if mapChanged := pManager.collectTraffic(); len(mapChanged) > 0 {
+				mapChanged := pManager.collectTraffic()
+				select {
+				case <-chStop:
+					return // 모으는 동안 멈췄다 — 보내지 않는다 (KI-021 ④)
+				default:
+				}
+				if len(mapChanged) > 0 {
 					pManager.emit("session.traffic", mapChanged)
 				}
 			}
@@ -95,7 +101,9 @@ func (pManager *Manager) StartTraffic(durInterval time.Duration) {
 }
 
 // StopTraffic 은 주기 보고를 멈춘다. 시작하지 않았거나 이미 멈췄으면 아무 일도 하지 않는다.
-// 보고 고루틴이 끝날 때까지(최대 g_cdurTrafficStopWait) 기다리므로, 돌아온 뒤에는 session.traffic 을 더 보내지 않는다 (KI-016).
+// 보고 고루틴이 끝날 때까지(최대 g_cdurTrafficStopWait) 기다린다 (KI-016). 고루틴은 보내기 직전에 멈춤을 확인하므로
+// 돌아온 뒤 새로 시작하는 보고는 없다. 다만 시한을 넘기면(보내던 emit 이 막힘) 멈추기 전에 시작한 보고 하나가
+// 돌아온 뒤에 끝날 수 있다 (KI-021 ④).
 // mtxData 를 놓고 기다린다(보고 고루틴의 collectTraffic 이 mtxData 를 잡는다).
 func (pManager *Manager) StopTraffic() {
 	pManager.mtxData.Lock()

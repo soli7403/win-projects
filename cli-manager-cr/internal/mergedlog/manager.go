@@ -46,6 +46,7 @@ var (
 	ErrFull     = errors.New("mergedlog: all slots are in use")
 	ErrAlready  = errors.New("mergedlog: session is already in the merged log")
 	ErrNotFound = errors.New("mergedlog: no such session")
+	ErrClosed   = errors.New("mergedlog: closed")
 )
 
 // SessionView 는 통합 로그가 세션에서 보는 것이다.
@@ -179,6 +180,8 @@ type Manager struct {
 	szRecErr  string
 	chDone    chan struct{}
 	onceClose sync.Once
+	bClosed   bool       // Close 뒤 — 칸 넣기·파일로 계속 쓰기를 받지 않는다(KI-019)
+	mtxRec    sync.Mutex // 파일로 계속 쓰기 시작·멈춤을 하나씩(앞 파일을 다 닫은 뒤 새 파일을 연다, KI-017). mtxData 보다 먼저 잡는다
 }
 
 // NewManager 는 관리자를 만들고 보내기 고루틴을 시작한다. Close 로 멈춘다.
@@ -220,18 +223,27 @@ func (pMgr *Manager) go_sendLoop() {
 }
 
 // Close 는 보내기 고루틴과 파일로 계속 쓰기를 멈춘다(앱 종료).
+// 파일로 계속 쓰기는 남은 줄을 쓰고 닫을 때까지(최대 g_durRecCloseWait) 기다린다. 이 뒤로 Add·StartRecording 은 ErrClosed.
 func (pMgr *Manager) Close() {
 	pMgr.onceClose.Do(func() { close(pMgr.chDone) })
+	pMgr.mtxRec.Lock()
+	defer pMgr.mtxRec.Unlock()
 	pMgr.mtxData.Lock()
-	defer pMgr.mtxData.Unlock()
+	pMgr.bClosed = true
+	pMgr.flushLocked() // 큐에 남은 줄을 파일로 계속 쓰기에 넘긴다
 	pMgr.stopTimerLocked()
-	pMgr.stopRecordingLocked()
+	chDone := pMgr.stopRecordingLocked()
+	pMgr.mtxData.Unlock()
+	waitRecorder(chDone)
 }
 
 // Add 는 세션을 칸에 넣는다. 이미 있으면 ErrAlready, 4개가 차 있으면 ErrFull, 세션이 없으면 ErrNotFound.
 func (pMgr *Manager) Add(szSessionId string) (Slot, error) {
 	pMgr.mtxData.Lock()
 	defer pMgr.mtxData.Unlock()
+	if pMgr.bClosed {
+		return Slot{}, ErrClosed
+	}
 	for _, slot := range pMgr.slSlots {
 		if slot.M_szSessionId == szSessionId {
 			return slot, ErrAlready
@@ -314,7 +326,7 @@ func (pMgr *Manager) RemoveAll() int {
 	pMgr.mFeed = map[string]*feedState{}
 	pMgr.slPending = nil
 	pMgr.stopTimerLocked()
-	pMgr.stopRecordingLocked()
+	pMgr.stopRecordingLocked() // 기다리지 않는다 — 창 닫힘 훅에서 부른다(남은 줄은 쓰기 고루틴이 마저 쓴다)
 	pMgr.szRecErr = ""
 	pMgr.i64Seq, pMgr.i64Acked, pMgr.iSkipped = 0, 0, 0
 	for bDrain := true; bDrain; { // 아직 보내지 않은 묶음은 버린다(창이 없어졌다)
@@ -434,6 +446,8 @@ func (pMgr *Manager) SessionState(szSessionId string, szState string) {
 	if bNow {
 		szKind = G_cszKindUp
 		pFeed.splitter = LineSplitter{} // 다시 연결되면 줄 나누기를 새로(끊길 때 남은 반쪽 줄을 잇지 않게)
+		// 구간 번호가 1부터 다시 매겨지므로 맞춰 보기 상태도 처음으로 — 앞 연결의 같은 번호 구간을 잇지 않게(KI-020 ⑦)
+		pFeed.iRedrawSeq, pFeed.iMatch = 0, g_ciMatchFind
 	}
 	pMgr.queueLocked(pMgr.markLocked(szKind, szSessionId, pFeed.szLabel, 0, pMgr.fnNow().UnixMilli()))
 }
@@ -482,11 +496,7 @@ func (pMgr *Manager) markLocked(szKind string, szSessionId string, szLabel strin
 // deliverLocked 는 줄을 파일로 계속 쓰기에 쓰고, 통합 로그 창이 따라오고 있으면 보낸다. 아니면 버리고 센다.
 func (pMgr *Manager) deliverLocked(slLines []Line) {
 	if pMgr.pRecorder != nil {
-		if errWrite := pMgr.pRecorder.write(slLines); errWrite != nil {
-			pMgr.szRecErr = errWrite.Error()
-			pMgr.stopRecordingLocked()
-			pMgr.emitStateLocked()
-		}
+		pMgr.pRecorder.write(slLines) // 대기열에 넣기만 한다 — 디스크를 기다리지 않는다(KI-017). 오류는 onRecordError
 	}
 	if pMgr.fnSend == nil {
 		return
@@ -513,39 +523,79 @@ func (pMgr *Manager) Ack(i64Seq int64) {
 	}
 }
 
-// StartRecording 은 파일로 계속 쓰기를 시작한다(이미 쓰는 중이면 앞 파일을 닫고). 파일을 만들 수 없으면 오류.
+// StartRecording 은 파일로 계속 쓰기를 시작한다(이미 쓰는 중이면 앞 파일을 다 쓰고 닫은 뒤 — 같은 경로를 다시 골라도
+// 앞 기록이 새 파일을 덮지 않게, KI-017). 파일을 만들 수 없으면 오류(그때는 쓰지 않는 상태).
 func (pMgr *Manager) StartRecording(szPath string) error {
-	pRecorder, errOpen := newRecorder(szPath)
-	if errOpen != nil {
-		return errOpen
+	pMgr.mtxRec.Lock()
+	defer pMgr.mtxRec.Unlock()
+	pMgr.mtxData.Lock()
+	if pMgr.bClosed {
+		pMgr.mtxData.Unlock()
+		return ErrClosed
 	}
+	pMgr.flushLocked() // 지금까지의 줄은 앞 파일에
+	chOld := pMgr.stopRecordingLocked()
+	pMgr.mtxData.Unlock()
+	waitRecorder(chOld)
+
+	pRecorder, errOpen := newRecorder(szPath, pMgr.onRecordError, pMgr.skipLine)
 	pMgr.mtxData.Lock()
 	defer pMgr.mtxData.Unlock()
-	pMgr.stopRecordingLocked()
+	if errOpen != nil {
+		if chOld != nil {
+			pMgr.emitStateLocked() // 앞 기록은 멈췄다
+		}
+		return errOpen
+	}
 	pMgr.pRecorder = pRecorder
 	pMgr.szRecErr = ""
 	pMgr.emitStateLocked()
 	return nil
 }
 
-// StopRecording 은 파일로 계속 쓰기를 멈춘다(남은 것을 쓰고 닫음).
+// StopRecording 은 파일로 계속 쓰기를 멈춘다(남은 것을 다 쓰고 닫을 때까지 최대 g_durRecCloseWait 기다린다).
 func (pMgr *Manager) StopRecording() {
+	pMgr.mtxRec.Lock()
+	defer pMgr.mtxRec.Unlock()
 	pMgr.mtxData.Lock()
-	defer pMgr.mtxData.Unlock()
 	if pMgr.pRecorder == nil {
+		pMgr.mtxData.Unlock()
 		return
 	}
 	pMgr.flushLocked() // 큐에 남은 줄까지 쓰고 닫는다
-	pMgr.stopRecordingLocked()
+	chDone := pMgr.stopRecordingLocked()
+	pMgr.emitStateLocked()
+	pMgr.mtxData.Unlock()
+	waitRecorder(chDone)
+}
+
+// stopRecordingLocked 는 파일로 계속 쓰기를 떼어 내고 멈추라고 알린다. 다 닫히면 닫히는 채널을 돌려준다(없으면 nil).
+// 잠금을 쥔 채 기다리지 않는다 — 기다릴 쪽은 잠금을 놓고 waitRecorder 한다.
+func (pMgr *Manager) stopRecordingLocked() <-chan struct{} {
+	if pMgr.pRecorder == nil {
+		return nil
+	}
+	chDone := pMgr.pRecorder.close()
+	pMgr.pRecorder = nil
+	return chDone
+}
+
+// onRecordError 는 파일로 계속 쓰기의 쓰기 고루틴이 알린 오류다: 지금 기록이면 멈추고 까닭을 상태에 올린다.
+// 이미 멈춘 기록(닫으며 남은 줄을 쓰다 실패)이면, 새 기록이 없을 때만 까닭을 올린다.
+func (pMgr *Manager) onRecordError(pRecorder *recorder, errWrite error) {
+	pMgr.mtxData.Lock()
+	defer pMgr.mtxData.Unlock()
+	switch {
+	case pMgr.pRecorder == pRecorder:
+		pMgr.stopRecordingLocked()
+	case pMgr.pRecorder != nil || pMgr.szRecErr != "":
+		return
+	}
+	pMgr.szRecErr = errWrite.Error()
 	pMgr.emitStateLocked()
 }
 
-func (pMgr *Manager) stopRecordingLocked() {
-	if pMgr.pRecorder == nil {
-		return
-	}
-	if errClose := pMgr.pRecorder.close(); errClose != nil && pMgr.szRecErr == "" {
-		pMgr.szRecErr = errClose.Error()
-	}
-	pMgr.pRecorder = nil
+// skipLine 은 파일로 계속 쓰기가 대기열이 차서 버린 줄 수의 표시 줄이다(쓰기 고루틴에서 부른다 — fnMark·fnNow 는 바뀌지 않는다).
+func (pMgr *Manager) skipLine(iCount int) Line {
+	return pMgr.markLocked(G_cszKindSkip, "", "", iCount, pMgr.fnNow().UnixMilli())
 }

@@ -28,6 +28,7 @@ type MergedLogHost interface {
 	SendMergedLogLines(batch mergedlog.Batch)
 	// FocusMainWindow 는 본창을 보이고 앞으로 가져온다(줄을 두 번 눌러 세션 창으로 갈 때).
 	FocusMainWindow()
+	MainWindowMinimised() bool // 본창이 최소화돼 있는지(신호 감시를 쉬게 — 모니터 호스트가 없을 때 씀, KI-021 ①)
 	SaveFileAs(szTitle string, szDefaultName string, szFilterName string, szPattern string) (string, bool)
 }
 
@@ -49,12 +50,17 @@ func mergedLogHost() MergedLogHost {
 	return g_pMergedLogHost
 }
 
+// g_durMergedLogSaveIdle 는 [저장] 이 이어 쓰기 없이 이만큼 지나면 버리는 시간이다 — 화면이 저장 도중 다시 읽혀
+// saveEnd 가 오지 않을 때 파일 핸들·버퍼가 앱 종료까지 남지 않게(KI-019). 화면은 쉬지 않고 이어 보내므로 넉넉하다. 시험에서 줄인다.
+var g_durMergedLogSaveIdle = 60 * time.Second
+
 // mergedLogState 는 통합 로그 관리자와 저장 중인 파일들이다.
 type mergedLogState struct {
 	pMgr     *mergedlog.Manager
 	mtxSave  sync.Mutex
 	mSaves   map[string]*mergedLogSave
 	iSaveSeq int
+	bClosed  bool // 앱을 끝냈다 — 새 저장을 받지 않는다(KI-019)
 }
 
 // mergedLogSave 는 [저장] 한 번에 여는 파일이다(화면이 나눠 보낸 글을 이어 쓴다).
@@ -62,6 +68,38 @@ type mergedLogSave struct {
 	szPath  string
 	pFile   *os.File
 	pWriter *bufio.Writer
+	pIdle   *time.Timer // 이어 쓰기가 오지 않으면 버린다(g_durMergedLogSaveIdle)
+}
+
+// abortLocked 는 다 쓰지 못한 저장을 버린다: 파일을 닫고 지운다(잘린 파일을 완전한 것으로 오인하지 않게, KI-019). mtxSave 를 잡고 부른다.
+func (pState *mergedLogState) abortLocked(szToken string) {
+	pSave := pState.mSaves[szToken]
+	if pSave == nil {
+		return
+	}
+	delete(pState.mSaves, szToken)
+	pSave.pIdle.Stop()
+	_ = pSave.pFile.Close()
+	_ = os.Remove(pSave.szPath)
+}
+
+// abortAllSaves 는 다 쓰지 못한 저장을 모두 버린다(통합 로그 창이 닫힘·새 저장 시작).
+func (pState *mergedLogState) abortAllSaves() {
+	pState.mtxSave.Lock()
+	defer pState.mtxSave.Unlock()
+	for szToken := range pState.mSaves {
+		pState.abortLocked(szToken)
+	}
+}
+
+// MergedLogWindowClosed 는 통합 로그 창이 닫힐 때 main 패키지가 부른다: 모든 칸을 빼고 파일로 계속 쓰기를 멈추고,
+// 저장 도중이던 파일은 지운다(창이 없어 saveEnd 가 오지 않는다, KI-019).
+func (pService *Service) MergedLogWindowClosed() {
+	if pService.pMergedLog == nil {
+		return
+	}
+	pService.pMergedLog.pMgr.RemoveAll()
+	pService.pMergedLog.abortAllSaves()
 }
 
 // MergedLog 는 통합 로그 관리자다.
@@ -247,19 +285,34 @@ func (pService *Service) registerMergedLog() {
 		if !bOk {
 			return nil, nil
 		}
+		pState.mtxSave.Lock()
+		defer pState.mtxSave.Unlock()
+		if pState.bClosed {
+			return nil, errors.New("mlog: closed")
+		}
+		// 앞 저장이 끝나지 않았으면(화면이 저장 도중 다시 읽힘) 버린다 — 저장은 창 하나에서 한 번에 하나다.
+		for szOld := range pState.mSaves {
+			pState.abortLocked(szOld)
+		}
 		pFile, errCreate := os.Create(szPath)
 		if errCreate != nil {
 			return nil, errCreate
 		}
-		pState.mtxSave.Lock()
-		defer pState.mtxSave.Unlock()
 		pState.iSaveSeq++
 		szToken := "save-" + strconv.Itoa(pState.iSaveSeq)
-		pState.mSaves[szToken] = &mergedLogSave{szPath: szPath, pFile: pFile, pWriter: bufio.NewWriterSize(pFile, 256*1024)}
+		pSave := &mergedLogSave{szPath: szPath, pFile: pFile, pWriter: bufio.NewWriterSize(pFile, 256*1024)}
+		pSave.pIdle = time.AfterFunc(g_durMergedLogSaveIdle, func() {
+			pState.mtxSave.Lock()
+			defer pState.mtxSave.Unlock()
+			if pState.mSaves[szToken] == pSave {
+				pState.abortLocked(szToken)
+			}
+		})
+		pState.mSaves[szToken] = pSave
 		return szToken, nil
 	})
 
-	// mlog.saveChunk: (token, 글) — 화면이 5000줄씩 만든 글을 이어 쓴다. 쓰기에 실패하면 파일을 닫고 오류.
+	// mlog.saveChunk: (token, 글) — 화면이 5000줄씩 만든 글을 이어 쓴다. 쓰기에 실패하면 파일을 닫고 지운 뒤 오류(KI-019).
 	pRouter.Handle("mlog.saveChunk", func(slArgs []json.RawMessage) (any, error) {
 		szToken, errArg := argString(slArgs, 0)
 		if errArg != nil {
@@ -276,14 +329,15 @@ func (pService *Service) registerMergedLog() {
 			return nil, errors.New("mlog: unknown save")
 		}
 		if _, errWrite := io.WriteString(pSave.pWriter, szText); errWrite != nil {
-			_ = pSave.pFile.Close()
-			delete(pState.mSaves, szToken)
+			pState.abortLocked(szToken)
 			return nil, errWrite
 		}
+		pSave.pIdle.Reset(g_durMergedLogSaveIdle)
 		return nil, nil
 	})
 
 	// mlog.saveEnd: (token, 취소?) — 남은 것을 쓰고 닫는다. 결과는 저장한 경로. 취소면 지운다.
+	// 이미 버린 저장(쓰기 실패·유휴 시한·창 닫힘)의 취소는 할 일이 없으므로 오류가 아니다. 쓰다 실패하면 파일을 지운다.
 	pRouter.Handle("mlog.saveEnd", func(slArgs []json.RawMessage) (any, error) {
 		szToken, errArg := argString(slArgs, 0)
 		if errArg != nil {
@@ -295,18 +349,23 @@ func (pService *Service) registerMergedLog() {
 		delete(pState.mSaves, szToken)
 		pState.mtxSave.Unlock()
 		if pSave == nil {
+			if bCancel {
+				return nil, nil
+			}
 			return nil, errors.New("mlog: unknown save")
 		}
+		pSave.pIdle.Stop()
 		errFlush := pSave.pWriter.Flush()
 		errClose := pSave.pFile.Close()
-		if bCancel {
+		if bCancel || errFlush != nil || errClose != nil {
 			_ = os.Remove(pSave.szPath)
+		}
+		switch {
+		case bCancel:
 			return nil, nil
-		}
-		if errFlush != nil {
+		case errFlush != nil:
 			return nil, errFlush
-		}
-		if errClose != nil {
+		case errClose != nil:
 			return nil, errClose
 		}
 		return pSave.szPath, nil
@@ -318,19 +377,28 @@ func mergedLogFileName(tNow time.Time) string {
 	return "merged-log-" + tNow.Format("20060102-150405") + ".log"
 }
 
-// stopMergedLog 는 앱을 끝낼 때 칸을 비우고 파일로 계속 쓰기·저장 중인 파일을 닫는다.
-func (pService *Service) stopMergedLog() {
+// stopMergedLog 는 앱을 끝낼 때 칸을 비우고 파일로 계속 쓰기를 멈추고, 저장 도중이던 파일은 지운다(다 쓰지 못한 파일, KI-019).
+// 이 뒤로는 새 저장·칸 넣기·파일로 계속 쓰기를 받지 않는다. 지우지 못한 파일은 오류로 돌려준다(종료는 그대로 이어 간다).
+func (pService *Service) stopMergedLog() error {
 	if pService.pMergedLog == nil {
-		return
+		return nil
 	}
 	pState := pService.pMergedLog
+	pState.pMgr.Close() // 파일로 계속 쓰기는 남은 줄을 다 쓰고 닫을 때까지 기다린다
 	pState.pMgr.RemoveAll()
-	pState.pMgr.Close()
 	pState.mtxSave.Lock()
 	defer pState.mtxSave.Unlock()
+	pState.bClosed = true
+	var slErrs []error
 	for szToken, pSave := range pState.mSaves {
-		_ = pSave.pWriter.Flush()
-		_ = pSave.pFile.Close()
 		delete(pState.mSaves, szToken)
+		pSave.pIdle.Stop()
+		if errClose := pSave.pFile.Close(); errClose != nil {
+			slErrs = append(slErrs, errClose)
+		}
+		if errRemove := os.Remove(pSave.szPath); errRemove != nil && !errors.Is(errRemove, os.ErrNotExist) {
+			slErrs = append(slErrs, errRemove)
+		}
 	}
+	return errors.Join(slErrs...)
 }

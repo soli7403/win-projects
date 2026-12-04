@@ -124,7 +124,10 @@ func dockInterceptor(fnWins func() []*auxWindow) func(hWnd uintptr, uiMsg uint32
 			return 0, false
 		}
 		for _, pAux := range fnWins() {
-			if pAux != nil && pAux.onMoving(hWnd, (*winRect)(unsafe.Add(unsafe.Pointer(nil), lParam))) { // lParam 은 시스템이 준 RECT 주소
+			// WM_MOVING 의 lParam 은 시스템이 준 RECT 의 주소다. uintptr 변수의 내용을 포인터로 다시 읽는다 —
+			// unsafe.Pointer(lParam) 직접 변환은 go vet 이 막고, 이 메모리는 Go 가 관리하지 않으므로 GC 와 무관하다 (KI-021 ⑥).
+			pRect := *(**winRect)(unsafe.Pointer(&lParam))
+			if pAux != nil && pAux.onMoving(hWnd, pRect) {
 				break
 			}
 		}

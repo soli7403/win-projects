@@ -3,6 +3,7 @@ package app
 
 import (
 	"encoding/json"
+	"errors"
 	"path/filepath"
 	"runtime"
 	"time"
@@ -112,6 +113,9 @@ func NewService(szDataDir string, emitter ipc.Emitter) (*Service, error) {
 	pService.registerClipboard()
 	pService.registerMonitor()
 	pService.registerMergedLog()
+	// 본창 신호 감시는 두 보조 창을 다 등록한 뒤에 시작한다 — 감시 고루틴이 pMergedLog 를 읽는다(KI-021 ②).
+	// 한계는 띄우는 쪽에서 읽는다(고루틴 안에서 읽으면 시험이 바꾸는 값과 race).
+	go pService.watchHeartbeat(pService.pMonitor, g_durHeartbeatLimit)
 	pService.startLogClean()
 	return pService, nil
 }
@@ -145,7 +149,7 @@ func (pService *Service) Router() *ipc.Router {
 // Close 는 종료 시 store 를 즉시 저장하고 볼트를 잠근다.
 func (pService *Service) Close() error {
 	pService.stopMonitor()
-	pService.stopMergedLog()
+	errMergedLog := pService.stopMergedLog()
 	pService.stopSync()
 	pService.stopAutoLock()
 	pService.stopUpdate()
@@ -162,7 +166,7 @@ func (pService *Service) Close() error {
 		// 세션 정리가 막혀도 프로세스 종료를 붙잡지 않는다 (제한 시간 뒤 진행).
 	}
 	pService.pVault.Lock()
-	return pService.pStore.Flush()
+	return errors.Join(pService.pStore.Flush(), errMergedLog)
 }
 
 func (pService *Service) registerStore() {

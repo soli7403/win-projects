@@ -64,15 +64,22 @@ func (pManager *Manager) Get(szId string) (*Session, error) {
 
 // Close 는 세션을 닫고 목록에서 뺀다. 없는 id 는 무시한다.
 func (pManager *Manager) Close(szId string) {
-	pManager.mtxData.Lock()
-	pSession, bOk := pManager.mapSessions[szId]
-	if bOk {
-		delete(pManager.mapSessions, szId)
-	}
-	pManager.mtxData.Unlock()
-	if bOk {
+	if pSession := pManager.Detach(szId); pSession != nil {
 		pSession.Close()
 	}
+}
+
+// Detach 는 세션을 목록에서만 빼고 돌려준다(닫지 않는다). 없으면 nil. 이 뒤로 Get 은 그 세션을 찾지 못한다 —
+// 닫기 전에 다른 곳(통합 로그 등)에서 먼저 빼고 싶을 때 쓴다. 돌려받은 세션은 부른 쪽이 Close 한다.
+func (pManager *Manager) Detach(szId string) *Session {
+	pManager.mtxData.Lock()
+	defer pManager.mtxData.Unlock()
+	pSession, bOk := pManager.mapSessions[szId]
+	if !bOk {
+		return nil
+	}
+	delete(pManager.mapSessions, szId)
+	return pSession
 }
 
 // CloseAll 은 모든 세션을 닫는다 (앱 종료).

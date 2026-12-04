@@ -154,13 +154,17 @@ func (pService *Service) registerSession() {
 		if errArg != nil {
 			return nil, errArg
 		}
+		// 목록에서 먼저 뺀다 — 이 뒤로 mlog.add·모니터 시작은 세션을 찾지 못하므로, 아래에서 뺀 뒤 다시 들어올 수 없다 (KI-021 ③).
+		pSession := pService.pSessions.Detach(szId)
 		if pService.pMonitor != nil {
 			pService.pMonitor.pMgr.Remove(szId) // 세션을 닫으면 그 모니터링도 닫는다 (D183)
 		}
 		if pService.pMergedLog != nil {
 			pService.pMergedLog.pMgr.Remove(szId, mergedlog.G_cszKindClosed) // 통합 로그에서도 뺀다 — 받은 줄은 남는다 (D188)
 		}
-		pService.pSessions.Close(szId)
+		if pSession != nil {
+			pSession.Close()
+		}
 		return nil, nil
 	})
 	pRouter.Handle("session.reconnect", func(slArgs []json.RawMessage) (any, error) {

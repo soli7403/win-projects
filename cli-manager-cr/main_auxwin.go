@@ -46,6 +46,9 @@ type auxWindowState struct {
 	M_iH int `json:"h"`
 	// M_szDock 은 본창에 붙어 있던 쪽(left·right·top·bottom, 떠 있으면 빈 문자열, D184).
 	M_szDock string `json:"dock,omitempty"`
+	// M_iFloatW·M_iFloatH 는 붙기 전(떠 있을 때) 크기다 — 앱을 다시 띄운 뒤 떼어도 그 크기로 되돌린다(bSlotShrink, KI-021 ⑤).
+	M_iFloatW int `json:"floatW,omitempty"`
+	M_iFloatH int `json:"floatH,omitempty"`
 }
 
 // auxWindow 는 보조 창 하나다.
@@ -54,6 +57,9 @@ type auxWindow struct {
 	pHost      *lifecycleWindow
 	fnSiblings func() []*auxWindow // 다른 보조 창들(같은 쪽에 붙지 않게, D189)
 
+	// mtxOpen 은 open 을 한 번에 하나씩 돌게 한다 — 확인(창이 없음)과 만들기·대입 사이에 다른 open 이 끼면 창이 둘 생긴다(KI-018).
+	// mtxData 보다 먼저 잡는다(그 반대 순서로 잡는 곳은 없다).
+	mtxOpen   sync.Mutex
 	mtxData   sync.Mutex
 	pWin      *application.WebviewWindow
 	bQuietEnd bool   // 프로그램이 닫는 중(묻지 않는다)
@@ -86,7 +92,13 @@ func (pAux *auxWindow) saveState(pWin *application.WebviewWindow) {
 	}
 	iX, iY := pWin.Position()
 	iW, iH := pWin.Size()
-	if byData, errJson := json.MarshalIndent(auxWindowState{M_iX: iX, M_iY: iY, M_iW: iW, M_iH: iH, M_szDock: pAux.DockSide()}, "", "  "); errJson == nil {
+	ws := auxWindowState{M_iX: iX, M_iY: iY, M_iW: iW, M_iH: iH, M_szDock: pAux.DockSide()}
+	pAux.mtxData.Lock()
+	if ws.M_szDock != "" && pAux.floatSize.W > 0 && pAux.floatSize.H > 0 {
+		ws.M_iFloatW, ws.M_iFloatH = pAux.floatSize.W, pAux.floatSize.H
+	}
+	pAux.mtxData.Unlock()
+	if byData, errJson := json.MarshalIndent(ws, "", "  "); errJson == nil {
 		_ = os.WriteFile(pAux.statePath(), byData, 0o600)
 	}
 }
@@ -99,6 +111,8 @@ func (pAux *auxWindow) current() *application.WebviewWindow {
 
 // open 은 창이 없으면 만들고, 있으면 보이고 앞으로 가져온다.
 func (pAux *auxWindow) open() {
+	pAux.mtxOpen.Lock()
+	defer pAux.mtxOpen.Unlock()
 	if pWin := pAux.current(); pWin != nil {
 		pWin.Restore()
 		pWin.Show()
@@ -116,12 +130,16 @@ func (pAux *auxWindow) open() {
 		DefaultContextMenuDisabled: true,
 	}
 	szSavedDock := ""
+	floatSize := rect{}
 	if ws, bOk := pAux.loadState(); bOk {
 		opt.Width, opt.Height = ws.M_iW, ws.M_iH
 		opt.InitialPosition = application.WindowXY
 		opt.X, opt.Y = ws.M_iX, ws.M_iY
 		if isDockSide(ws.M_szDock) {
 			szSavedDock = ws.M_szDock
+			if ws.M_iFloatW >= pAux.cfg.iStateMinW && ws.M_iFloatH >= pAux.cfg.iStateMinH {
+				floatSize = rect{W: ws.M_iFloatW, H: ws.M_iFloatH}
+			}
 		}
 	}
 	pWin := pAux.pHost.pApp.Window.NewWithOptions(opt)
@@ -129,6 +147,9 @@ func (pAux *auxWindow) open() {
 	pAux.pWin = pWin
 	pAux.bQuietEnd = false
 	pAux.szDock = ""
+	pAux.lastDock = rect{}
+	pAux.bMoving, pAux.szPending = false, "" // 앞 창의 끌기 도중 상태를 새 창에 넘기지 않는다
+	pAux.floatSize = floatSize
 	pAux.mtxData.Unlock()
 
 	// 자석 붙이기(D184): 끌기·크기 조절을 놓았을 때 본창 가장자리 가까이면 붙인다. 다시 열 때는 붙어 있던 쪽에 붙인다
@@ -151,6 +172,12 @@ func (pAux *auxWindow) open() {
 		if !bQuiet && !pAux.pHost.closing() && pAux.cfg.fnConfirmClose != nil && !pAux.cfg.fnConfirmClose(pWin) {
 			pEvent.Cancel()
 			return
+		}
+		pAux.mtxData.Lock()
+		bCurrent := pAux.pWin == pWin
+		pAux.mtxData.Unlock()
+		if !bCurrent {
+			return // 지금 창이 아니다 — 지금 창의 칸·기록을 지우지 않는다(KI-018)
 		}
 		pAux.saveState(pWin)
 		if pAux.cfg.fnOnClosed != nil {

@@ -35,8 +35,8 @@ func newMergedLogWindow(pHost *lifecycleWindow, fnSiblings func() []*auxWindow) 
 		szDockEvent:   "mlog.dock",
 		szWindowEvent: "mlog.window",
 		fnOnClosed: func() {
-			if pMgr := pHost.pService.MergedLog(); pMgr != nil {
-				pMgr.RemoveAll()
+			if pHost.pService != nil {
+				pHost.pService.MergedLogWindowClosed() // 칸·파일로 계속 쓰기·저장 도중 파일 정리 (KI-019)
 			}
 		},
 	}}}
@@ -75,6 +75,9 @@ func (pLog *mergedLogWindow) FocusMainWindow() {
 	pMain.Show()
 	pMain.Focus()
 }
+
+// MainWindowMinimised 는 본창이 최소화돼 있는지다.
+func (pLog *mergedLogWindow) MainWindowMinimised() bool { return pLog.mainMinimised() }
 
 // SaveFileAs 는 저장 대화상자를 연다(통합 로그 창이 있으면 그 창 위에). 취소면 bOk=false.
 func (pLog *mergedLogWindow) SaveFileAs(szTitle string, szDefaultName string, szFilterName string, szPattern string) (string, bool) {

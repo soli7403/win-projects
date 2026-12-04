@@ -51,6 +51,7 @@ func (pHost *fakeMergedLogHost) FocusMainWindow() {
 	defer pHost.mtxData.Unlock()
 	pHost.iFocus++
 }
+func (pHost *fakeMergedLogHost) MainWindowMinimised() bool { return false }
 func (pHost *fakeMergedLogHost) SaveFileAs(string, string, string, string) (string, bool) {
 	pHost.mtxData.Lock()
 	defer pHost.mtxData.Unlock()
@@ -203,5 +204,102 @@ func TestMergedLogHeartbeatClosesWindow(t *testing.T) {
 	}
 	if pMonHost.iCloses != 0 {
 		t.Fatalf("monitor window was not open, closes = %d", pMonHost.iCloses)
+	}
+}
+
+// KI-019: 다 쓰지 못한 저장은 파일을 남기지 않는다 — 쓰기 실패·창 닫힘·새 저장·유휴 시한·앱 종료.
+func TestMergedLogSaveCleanup(t *testing.T) {
+	durSaved := g_durMergedLogSaveIdle
+	defer func() { g_durMergedLogSaveIdle = durSaved }()
+	pHost := &fakeMergedLogHost{}
+	SetMergedLogHost(pHost)
+	defer SetMergedLogHost(nil)
+	szDir := t.TempDir()
+	pService, errNew := NewService(szDir, nil)
+	if errNew != nil {
+		t.Fatal(errNew)
+	}
+	t.Cleanup(func() { _ = pService.Close() })
+	pRouter := pService.Router()
+	begin := func(szName string) string {
+		t.Helper()
+		pHost.mtxData.Lock()
+		pHost.szSaveTo = filepath.Join(szDir, szName)
+		pHost.mtxData.Unlock()
+		szToken, errBegin := pRouter.Invoke("mlog.saveBegin", `[]`)
+		if errBegin != nil {
+			t.Fatal(errBegin)
+		}
+		return szToken
+	}
+	bExists := func(szName string) bool {
+		_, errStat := os.Stat(filepath.Join(szDir, szName))
+		return errStat == nil
+	}
+
+	// ① 쓰기 실패: 파일을 지우고 오류, 뒤이은 취소는 오류가 아니다
+	szToken := begin("fail.log")
+	pState := pService.pMergedLog
+	pState.mtxSave.Lock()
+	for _, pSave := range pState.mSaves {
+		_ = pSave.pFile.Close()
+	}
+	pState.mtxSave.Unlock()
+	byBig, _ := json.Marshal(strings.Repeat("x", 300*1024)) // 버퍼(256K)를 넘겨 디스크 쓰기가 일어나게
+	if _, err := pRouter.Invoke("mlog.saveChunk", `[`+szToken+`,`+string(byBig)+`]`); err == nil {
+		t.Fatal("write to a closed file should fail")
+	}
+	if bExists("fail.log") {
+		t.Fatal("failed save must remove the partial file")
+	}
+	if _, err := pRouter.Invoke("mlog.saveEnd", `[`+szToken+`, true]`); err != nil {
+		t.Fatalf("cancel after failure = %v", err)
+	}
+
+	// ② 저장 도중 창이 닫힘
+	begin("closed.log")
+	pService.MergedLogWindowClosed()
+	if bExists("closed.log") {
+		t.Fatal("window close must remove the unfinished save")
+	}
+
+	// ③ 새 저장이 앞 저장을 버림
+	begin("first.log")
+	szSecond := begin("second.log")
+	if bExists("first.log") {
+		t.Fatal("new save must drop the unfinished one")
+	}
+	if szOut, err := pRouter.Invoke("mlog.saveEnd", `[`+szSecond+`]`); err != nil || !strings.Contains(szOut, "second.log") {
+		t.Fatalf("second save = %s %v", szOut, err)
+	}
+
+	// ④ 유휴 시한
+	g_durMergedLogSaveIdle = 50 * time.Millisecond
+	begin("idle.log")
+	tEnd := time.Now().Add(2 * time.Second)
+	for time.Now().Before(tEnd) && bExists("idle.log") {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if bExists("idle.log") {
+		t.Fatal("idle save must be dropped")
+	}
+	g_durMergedLogSaveIdle = durSaved
+
+	// ⑤ 앱 종료: 저장 도중 파일을 지우고, 뒤로는 받지 않는다
+	begin("exit.log")
+	if errStop := pService.stopMergedLog(); errStop != nil {
+		t.Fatal(errStop)
+	}
+	if bExists("exit.log") {
+		t.Fatal("exit must remove the unfinished save")
+	}
+	pHost.mtxData.Lock()
+	pHost.szSaveTo = filepath.Join(szDir, "late.log")
+	pHost.mtxData.Unlock()
+	if _, err := pRouter.Invoke("mlog.saveBegin", `[]`); err == nil || bExists("late.log") {
+		t.Fatalf("save after exit = %v", err)
+	}
+	if _, err := pRouter.Invoke("mlog.record", `["start"]`); err == nil {
+		t.Fatal("record after exit should fail")
 	}
 }
