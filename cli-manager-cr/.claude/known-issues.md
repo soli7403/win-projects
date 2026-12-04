@@ -14,6 +14,63 @@
 
 ## ✔️ RESOLVED
 
+### KI-017: 통합 로그 "파일로 계속 쓰기" 중 디스크가 느리면 모든 세션 출력이 멈출 수 있음
+- **Status**: resolved
+- **Severity**: medium (확인 — 코드 경로. 실제 멈춤 시간은 디스크 조건에 따름)
+- **Module**: internal/mergedlog (manager.go `deliverLocked`·`flushLocked`, recorder.go `write`·`go_flushLoop`·`close`), internal/session/session.go `writeOutput`(탭 동기 호출)
+- **Trigger areas**: 통합 로그 파일로 계속 쓰기, 세션 출력 탭, 네트워크 드라이브·백신 검사·USB
+- **증상**: (추정 시나리오) 기록 파일이 느린 디스크에 있으면 모든 세션의 터미널 출력·입력 처리와 `mlog.*`·`session.close` 가 같이 멈춘다.
+- **원인**: 20ms 타이머 `flush` 가 `Manager.mtxData` 를 잡은 채 `recorder.write` 를 부르고, `write` 는 recorder 락을 기다린다 — 그 락을 1초 `go_flushLoop` 가 디스크 `Flush` 동안 쥔다(64KB 가 차면 `write` 자체도 디스크 쓰기). 출력 탭 `Feed` 는 세션 읽기 고루틴에서 **동기로** 같은 `Manager.mtxData` 를 잡는다. 부수: 같은 경로로 `StartRecording` 을 다시 하면 `os.Create` 가 잠금 밖에서 파일을 먼저 잘라 앞 recorder 의 버퍼가 엉뚱한 위치에 써짐 · 주기 Flush 실패는 `errLast` 에만 남아 새 줄이 올 때까지 "기록 중"으로 보임.
+- **대처(고칠 방향)**: 파일 쓰기를 전용 고루틴(채널·버퍼 한도·누락 표시)으로 옮겨 `Manager` 락 밖에서. 파일 열기는 기존 recorder 를 닫은 뒤 / `O_EXCL`. Flush 실패를 상태(`szRecErr`)로 올림.
+- **History**:
+  - 2026-12-04: 발견(리뷰 4건이 같은 경로 지적 — recorder·mergedlog/manager·session/manager·session/session)
+  - 2026-12-04: resolved — D193 기록 파일 쓰기를 전용 고루틴(대기열 1024 묶음, 차면 버리고 skip 표시 줄)으로, Manager 잠금 안에서는 넣기만. 시작·멈춤 직렬화(앞 파일을 닫은 뒤 새 파일), 내려 쓰기 실패 즉시 recError. 시험 TestRecorderWriteNeverBlocks·TestRecordingFlushErrorSurfaces·TestRecordingRestartSamePath
+
+### KI-018: 보조 창(모니터·통합 로그)을 동시에 열면 창이 두 개 생기고 하나는 닫을 수 없음
+- **Status**: resolved
+- **Severity**: medium (확인 — 코드. 실제 겹침 빈도는 추정: 아이콘 연타, `mlog.add` 와 `mlog.window` 가 겹칠 때)
+- **Module**: main_auxwin.go `open()`
+- **Trigger areas**: 보조 창 열기(모니터 창·통합 로그 창), D189 공통 코드
+- **증상**: 창이 둘 뜨고 앞 창은 `close()`·`isOpen()`·`SendMergedLogLines` 대상에서 빠진다. 그 창을 닫으면 닫힘 훅이 `RemoveAll` 로 살아 있는 창의 칸·기록을 지운다.
+- **원인**: `current()==nil` 확인과 `NewWithOptions` → `pWin` 대입이 한 락 구간이 아니다(IPC 는 호출마다 고루틴). 옛 모니터 창 코드부터 있던 것을 공통화하며 두 창이 함께 쓰게 됐다.
+- **대처(고칠 방향)**: `open` 을 전용 뮤텍스로 직렬화하고 그 안에서 다시 확인. 같은 김에 `open()` 에서 `bMoving`·`szPending`·`lastDock` 도 초기화.
+- **History**:
+  - 2026-12-04: 발견(리뷰 4건 — main_auxwin·main_monitor·main_mergedlog·main)
+  - 2026-12-04: resolved — D193 `open` 을 창마다 mtxOpen 으로 직렬화, 닫힘 훅은 지금 창일 때만 정리, 새 창에서 lastDock·bMoving·szPending 초기화. Wails 창이 필요해 자동 시험 없음 — 앱에서 아이콘 연타로 확인할 것
+
+### KI-019: 통합 로그 [저장]이 실패하거나 창이 닫히면 잘린 파일·파일 핸들이 남음
+- **Status**: resolved
+- **Severity**: medium (확인 — 코드)
+- **Module**: internal/app/channels_mergedlog.go (`mlog.saveBegin`·`saveChunk`·`saveEnd`, `stopMergedLog`)
+- **Trigger areas**: 통합 로그 저장, 통합 로그 창 닫기·화면 리로드, 앱 종료
+- **증상**: ① 쓰기 실패 시 파일을 닫고 항목만 지워 잘린 `.log` 가 남고, 뒤이은 `saveEnd(취소)` 는 `unknown save` 로 실패 — 사용자는 실패를 보지만 잘린 파일을 완전한 것으로 오인할 수 있다. ② 저장 도중 창이 닫히면 `saveEnd` 가 안 와 파일 핸들·256KB 버퍼가 앱 종료까지 남는다. ③ 종료 루프의 `Flush`·`Close` 오류를 버린다.
+- **대처(고칠 방향)**: 실패 분기에서 `os.Remove`, 창 닫힘·새 `saveBegin`·유휴 시한에 미완 저장 정리, 종료 뒤 `saveBegin`·`mlog.add`·`mlog.record` 거부(closed 플래그).
+- **History**:
+  - 2026-12-04: 발견(리뷰 3건 — channels_mergedlog·app·mergedlog/manager)
+  - 2026-12-04: resolved — D193 실패·창 닫힘·새 저장·60초 유휴·앱 종료 때 미완 파일 삭제, 이미 버린 저장의 취소는 오류 아님, 종료 뒤 거부(ErrClosed), 종료 오류를 Service.Close 로. 시험 TestMergedLogSaveCleanup·TestManagerRejectsAfterClose
+
+### KI-020: 통합 로그 줄 나누기가 깨진·닫히지 않은 이스케이프 시퀀스에서 출력을 삼킴
+- **Status**: resolved
+- **Severity**: medium (통합 로그의 줄 누락·깨짐. 터미널 화면은 영향 없음)
+- **Module**: internal/mergedlog/splitter.go (`Feed` 상태기계, `push`)
+- **Trigger areas**: 통합 로그 줄 나누기, tmux·특수 프로그램 출력, 아주 긴 줄
+- **증상**: ① `ESC ]`(OSC)가 BEL·`ESC \` 없이 끊기면 그 뒤 출력·개행이 BEL 이 올 때까지 모두 사라짐 ② CSI 중간의 ESC·개행을 파라미터로 먹어 뒤 글이 깨짐(`\x1b[\nls\n` → `s`) ③ ESC 다음 글자를 다시 처리하지 않고 버림(`\x1b\n` → 개행 소실) ④ DCS·APC 등(`ESC P`·`ESC _`)을 몰라 tmux 패스스루가 글자로 나옴(추정) ⑤ 개행 없는 2000자 넘는 줄은 글자마다 2000자를 복사 — 측정: 400만 자 0.3초(보통 줄보다 8~9배), 출력 탭이 동기라 그만큼 그 세션 출력이 늦어짐 ⑥ 프로그램이 커서를 숨긴 채 끝나면 이후 `clear` 마다 다시 그리기 판정이 켜져 같은 글의 줄이 걸러질 수 있음(추정) ⑦ 다시 연결 때 feedState 의 `iRedrawSeq`·`iMatch` 를 초기화하지 않음.
+- **대처(고칠 방향)**: OSC·문자열 상태에 길이 상한과 CAN/SUB/ESC 취소 규칙, CSI 안의 C0·ESC 는 시퀀스 밖으로 되돌려 다시 처리, ESC 기본 분기에서 같은 글자 재처리, DCS·SOS·PM·APC 문자열 상태 추가, 긴 줄은 2배까지 쌓았다 한 번에 자르기, 대체 화면 종료·다시 연결 때 커서·맞춤 상태 초기화. 각 입력을 splitter_test 에 넣는다.
+- **History**:
+  - 2026-12-04: 발견(리뷰 splitter·mergedlog/manager). ⑤ 는 임시 측정으로 확인(리뷰의 "수십 초 정지"는 과장 — 13MB 한 줄 ≈ 1초)
+  - 2026-12-04: resolved — D193 ①~⑦ 모두(상태기계 step 재처리, DCS·SOS·PM·APC, OSC 개행·문자열 64K 한도, 긴 줄 2배 뒤 한 번에 자르기, 커서 숨김 잊기, 다시 연결 초기화). 시험 TestSplitterBrokenSequences·LongLineCost·CursorHiddenReset·TestReconnectResetsRedrawMatch
+
+### KI-021: 통합 로그·보조 창의 시작·종료 순서 경계 (낮음 묶음)
+- **Status**: resolved
+- **Severity**: low (운영 순서에서는 거의 발현하지 않음 — 일부 추정)
+- **Module**: internal/app (channels_monitor.go `watchHeartbeat`, app.go·channels_mergedlog.go `pMergedLog`, channels_session.go `session.close`), internal/session/traffic.go, main_auxwin.go, main_dock_windows.go
+- **Trigger areas**: 앱 시작·종료 순서, 세션 닫기와 통합 로그 넣기가 겹칠 때, 보조 창 위치 복원
+- **증상·원인**: ① `watchHeartbeat` 의 `if host == nil || …` 때문에 모니터 호스트가 없고 통합 로그 창만 있으면 감시 안 함(시험·등록 순서 변경 때) ② `pService.pMergedLog` 를 감시 고루틴·세션 콜백이 동기화 없이 읽음(등록이 고루틴 시작 뒤) ③ `session.close` 의 `Remove` 와 `Close` 사이에 `mlog.add` 가 끼면 닫힌 세션이 칸에 남음(추정) ④ `StopTraffic` 이 2초 시한을 넘기면 "돌아온 뒤 보내지 않음" 보장이 깨짐(주석과 다름) ⑤ 보조 창 `floatSize` 가 저장되지 않아 앱을 다시 띄운 뒤 떼면 칸 크기로 남음(옛 동작과 같음) ⑥ `main_dock_windows.go:127` `unsafe.Add(unsafe.Pointer(nil), lParam)` 은 의도가 불분명한 변환(동작은 함) ⑦ 끊김·재접속 안내 문구(`writeOutputUnlockedNotice`)는 출력 탭을 거치지 않아 통합 로그에 없음 — 표시 줄 `down`/`up` 만(의도인지 명세에 적을 것)
+- **대처(고칠 방향)**: ① 조건을 `!bMonitorOpen && !bLogOpen` 으로 + 최소화 판정 nil 가드 ② 감시 고루틴을 등록 끝에 시작하거나 atomic ③ 닫기와 넣기를 한 락으로 ④ 주석 정정 + emit 전 `chStop` 확인 ⑤ 위치 파일에 떠 있을 때 크기 저장 ⑥ `(*winRect)(unsafe.Pointer(lParam))` + 주석 ⑦ 명세 §7 에 한 줄 또는 잠금 밖 탭 경로
+- **History**:
+  - 2026-12-04: 발견(리뷰 channels_monitor·app·channels_session·traffic·main_auxwin·main_dock·main_dock_windows·session/session)
+  - 2026-12-04: resolved — D193 ① 감시 조건·최소화 판정 ② 감시 고루틴을 등록 끝에 ③ `session.Manager.Detach` 로 목록에서 먼저 빼기(시험 TestDetachRemovesWithoutClosing) ④ 보내기 직전 멈춤 확인 + 주석 정정 ⑤ 위치 파일 floatW·floatH ⑥ `*(**winRect)(unsafe.Pointer(&lParam))` ⑦ 명세 §2 에 의도로 적음
+
 ### KI-016: 부하가 큰 PC 에서 `go test -race ./...` 의 시험 3개가 가끔 실패함
 - **Status**: resolved
 - **Severity**: low (시험이 흔들림 — 앱 동작 영향은 앱 종료 때 전송량 보고 한 번 정도)
