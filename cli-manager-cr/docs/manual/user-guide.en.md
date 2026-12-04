@@ -2,7 +2,7 @@
 
 DariTerm is a terminal app for people who work on servers. Use SSH, Telnet, serial devices and your PC's own shells (cmd, PowerShell, WSL) side by side in tabs and split panes. Server passwords and keys are encrypted and stored only on your PC.
 
-> This guide covers version 1.2.0. 한국어: [user-guide.ko.md](./user-guide.ko.md)
+> This guide covers version 1.3.0. 한국어: [user-guide.ko.md](./user-guide.ko.md)
 
 ---
 
@@ -25,6 +25,8 @@ The first launch takes four short steps:
 4. **Save your recovery code** — a 24-character code shown **only once**. Print it or write it down. It is the only way to recover if you forget the password.
 
 > 💡 If you used PuTTY or SecureCRT, DariTerm offers to import your saved sessions (see section 7).
+>
+> 💡 Only one copy of DariTerm runs at a time. Launching it again brings the open window to the front.
 
 ## 3. A quick tour
 
@@ -41,9 +43,9 @@ The first launch takes four short steps:
 └───────────────────────────────────────────────────────┘
 ```
 
-- **Top-left icons**: show/hide the server list, snippets, broadcast input to all panes, settings.
+- **Top-left icons**: show/hide the server list, snippets, broadcast input to all panes, settings, the **server monitoring window** (pulse icon, see section 15), the **merged log window** (scroll icon, see section 16), help.
 - **Top-right icon**: SFTP (file) panel.
-- **Pane header**: server name and target, plus a `⇄ N` button when port forwarding is set. The `↑1.2 K ↓34 M` before the buttons on the right is the session's **traffic** — ↑ sent (input), ↓ received (output), since the session opened, updated every second. Hover it for exact values; it is hidden when the pane is narrow.
+- **Pane header**: server name and target, the **server OS** next to it (such as `Rocky 9.8`; `unknown` at first — SSH reads it in the background when the pane opens, click to read again), a `⇄ N` button when port forwarding is set, and icons to add the pane to monitoring or the merged log. The `↑1.2 K ↓34 M` before the buttons on the right is the session's **traffic** — ↑ sent (input), ↓ received (output), since the session opened, updated every second. Hover it for exact values; it is hidden when the pane is narrow.
 - Click **"Unlocked"** at the bottom right to lock the app immediately.
 
 ## 4. Add a server and connect
@@ -120,7 +122,8 @@ Tick what you want and click **Import N**. Passwords are not imported; enter eac
    - **Sort**: click Name, Size, or Modified above the list; click again to reverse (folders stay on top)
    - **Move terminal to this folder (cd)**
 3. **Server-to-server copy**: drag a file from one server's tab to another server's tab. Progress appears in the copy list at the bottom of the window.
-4. **If a transfer drops or is cancelled**: an existing file with the same name on the receiving side keeps its old content (DariTerm writes to a temporary `name.dtpart-xxxxxxxx` and renames it only when done). If a network drop leaves a `.dtpart-` file behind, delete it by hand.
+4. **If a transfer drops or is cancelled**: an existing file with the same name on the receiving side keeps its old content (DariTerm writes to a temporary `name.dtpart-xxxxxxxx` and renames it only when done). If a network drop leaves the temporary file behind, **send the same file to the same place again and DariTerm asks "Resume / Start over"** — it first checks that the end of the partial file matches the source, and verifies the finished file with a checksum (partial files of 1 MB or less simply start over). Server-to-server copies do not resume.
+5. **Cancel a transfer**: [Cancel] in the transfer list. The temporary file is deleted and the remaining files started with it are not sent.
 
 ## 9. Snippets
 
@@ -173,23 +176,45 @@ In the right-click menu of a serial pane.
 | Get a file from the device | **Receive with XMODEM** — pick a name, then start sending on the device |
 | Stop a transfer | Ctrl+C or "Cancel XMODEM transfer" |
 
-## 15. Help window
+## 15. Server monitoring
+
+See CPU and memory of SSH servers as graphs in a separate window. DariTerm reads them on its own channel and types nothing into your terminal.
+
+1. Click the **monitor icon** (pulse) in an SSH pane header. The monitoring window opens with a box for that server — up to six servers, one box per server.
+2. Each box draws CPU (blue) and memory (green) on one graph (the last hour; hover for the time and %) and shows the **fullest disk** in the header, such as `/var 93%` (orange from 80%, red from 90%; hover for every disk).
+3. The **"Export to Excel"** icon (document) in the box header saves the last hour to **Excel (.xlsx)** with a line chart.
+4. Drag the monitoring window near an edge of the main window and it **snaps** to it (one column on the left or right, one row on top or bottom) and follows the main window.
+
+The interval is in Settings > Connection (1–60 seconds, 5 by default). Linux, macOS, FreeBSD and Windows (OpenSSH server) are supported; other systems stop with "cannot monitor". Closing a monitored session asks first.
+
+## 16. Merged log
+
+Follow logs from several servers on one screen. The output of up to four session panes is interleaved **in the order it arrives**.
+
+1. Click the **merged log icon** (scroll) in a pane header. The merged log window opens and the pane is added. Run commands as usual on the server, such as `tail -F` or `journalctl -f` (SSH, Telnet, serial and local panes all work).
+2. Each line gets the time it arrived (milliseconds) and the pane name in the session color. Commands you type yourself (the prompt line, `^C`) are left out.
+3. Click a name in the list at the top to highlight that pane's lines, or ✕ to remove it. Filter (regex, exclude), pause and clear are there too.
+4. **[Save]** writes the lines you see to a file; **[Keep writing to a file]** appends every line received from then on. Each line is `time  name  text`.
+
+Up to 200,000 recent lines are kept (Settings > Connection). The merged log window also snaps to the main window, but not to a side the monitoring window already uses. Closing the window removes all panes and stops writing to the file.
+
+## 17. Help window
 
 Click the **question mark** at the top left (or "Help for this section" in Settings) to search feature descriptions. Sort the list by feature order or A–Z, read the FAQ cards and screenshots (click to enlarge), and drag to resize the window.
 
-## 16. Staying secure
+## 18. Staying secure
 
 - **Auto-lock**: after 15 minutes without input, or when Windows locks, DariTerm locks itself. Connections stay open. Change the time in Settings > Security.
 - **Unlock with Windows sign-in**: turn it on in Settings > Security.
 - **Forgot the password?** On the lock screen, choose "Reset with recovery code".
 - **Manage saved accounts**: Settings > Security > Saved accounts.
 
-## 17. Using several PCs
+## 19. Using several PCs
 
 - **Backup**: Settings > Backup → **Export backup**. On another PC, **Import backup** and unlock with the original PC's app lock password.
 - **git sync**: enter a **private** git repository in Settings > git sync. DariTerm uploads one file encrypted with your app lock password to keep server lists in sync.
 
-## 18. Settings at a glance
+## 20. Settings at a glance
 
 Settings (gear icon) are saved as soon as you change them.
 
@@ -202,7 +227,7 @@ Settings (gear icon) are saved as soon as you change them.
 - **Log**: log terminal output, timestamp each line, keep ANSI codes, retention
 - **git sync / Security (including Create SSH key) / Backup / About**
 
-## 19. Personal and business use
+## 21. Personal and business use
 
 - **Personal use** (learning, personal projects, hobbies) is free with no time limit.
 - **Business use** (work for a company, institution or organization, or commercial work) can be evaluated free for 30 days; after that each user needs a business license.
@@ -210,7 +235,7 @@ Settings (gear icon) are saved as soon as you change them.
 - After the evaluation ends the program keeps working; a notice appears once at startup.
 - Licensing inquiries: **soli97403@gmail.com**
 
-## 20. FAQ
+## 22. FAQ
 
 **Q. My connection keeps dropping.**
 With Settings > Connection "Reconnect when disconnected" on, DariTerm retries at 2, 4, 8, 16 and 30 seconds. After it stops, press Enter in the terminal to reconnect.

@@ -1,6 +1,6 @@
 # 스토어 등록 정보 초안 (Partner Center > 스토어 등록 정보에 붙여 넣기)
 
-> 2026-11-14 처음 씀, 2026-11-28 1.2.0 기준으로 설명·기능 목록 갱신(D161). 길이 제한: 설명 10,000자, 기능 항목 각 200자·최대 20개, 짧은 설명 270자, 검색어 최대 7개.
+> 2026-11-14 처음 씀, 2026-11-28 1.2.0 기준으로 설명·기능 목록 갱신(D161), 2026-12-04 1.3.0 기준으로 갱신(D194 — 모니터링·통합 로그 단락과 기능 2개). 길이 제한: 설명 10,000자, 기능 항목 각 200자·최대 20개, 짧은 설명 270자, 검색어 최대 7개.
 
 ## English (en-us)
 
@@ -17,6 +17,8 @@ Connect over SSH, Telnet or a serial port, or open a local shell (Command Prompt
 Move files with the built-in SFTP browser: drag and drop between your PC and the server. Or run sz and rz on the server to transfer files right in the terminal (ZMODEM).
 
 Automate routine work: login scripts answer prompts such as a sudo password every time you connect, output triggers notify you or reply when a line of output appears, and macros replay what you type, on one session or on every broadcast target.
+
+Watch your servers while you work: a monitoring window graphs CPU and memory for up to six servers and shows the fullest disk, and a merged log window interleaves the output of up to four sessions in the order it arrives, so you can follow logs from several servers on one screen. Both windows snap to the edge of the main window.
 
 Forward ports (local, remote and a SOCKS proxy) and see their status, connections and traffic. Reach servers through an HTTP or SOCKS5 proxy, a chain of jump hosts or a proxy command.
 
@@ -42,6 +44,8 @@ Free for personal use. Business use requires a license — contact soli97403@gma
 - ZMODEM (sz/rz) file transfer in the terminal
 - Create SSH keys and add them to servers in one click
 - Serial hex view, hex send and XMODEM file transfer
+- Server monitoring: CPU, memory and disk graphs for up to six servers, with Excel export
+- Merged log: follow the output of up to four sessions in one window, with filter and save
 - Keyword highlighting and per-line timestamps in session logs
 - Import from PuTTY, SecureCRT, Xshell, SSH config and AWS EC2
 - Searchable built-in help
@@ -56,7 +60,17 @@ Free for personal use. Business use requires a license — contact soli97403@gma
 **Additional license terms**
 Free for personal, non-commercial use. Use by or for a business, organization or government requires a paid license per user. Contact soli97403@gmail.com. The full license is shown in the app under Settings > About.
 
-**What's new in this version** (1.2.0 — 이 버전의 새로운 기능, 1500자 이내(1089자). 전체 이력은 [CHANGELOG.md](../../CHANGELOG.md))
+**What's new in this version** (1.3.0 — 이 버전의 새로운 기능, 1500자 이내(1161자). 전체 이력은 [CHANGELOG.md](../../CHANGELOG.md))
+- Server monitoring: a separate window graphs CPU and memory for up to six servers, shows the fullest disk, exports the last hour to Excel with a chart, and snaps to the main window. Works on Linux, macOS, FreeBSD and Windows servers without typing anything into your terminal.
+- Merged log: put up to four session panes into one window and read their output line by line in the order it arrives, with a timestamp and the pane name on each line. Filter, pause, save, or keep writing to a file. Your own typed commands are left out.
+- The pane title shows the server OS, such as Rocky 9.8.
+- Interrupted SFTP transfers can resume where they stopped, with a checksum check at the end. Transfers can be cancelled from the list.
+- Launching DariTerm again brings the open window to the front instead of starting a second copy.
+- The server editor shows the SSH key file you chose.
+- When key sign-in fails and DariTerm asks for a password, it tells you why and how to add your key to the server.
+- Fixed: saving a password asked at connect time could overwrite a shared or key account; paste right after copy was sometimes empty; long connect messages were cut off.
+
+**What's new in version 1.2.0** (지난 버전 — 참고용, 붙여 넣지 않는다)
 - Login scripts answer prompts such as a sudo password on every connect, and can send vault secrets.
 - Output triggers notify you (also in the Windows notification center), play a sound or reply when a line of output contains your text, for all sessions or one server.
 - Macros: record what you type or build steps that wait for output, and run them on all broadcast targets.
@@ -105,6 +119,8 @@ SSH, 텔넷, 시리얼 포트로 접속하거나 로컬 셸(명령 프롬프트,
 
 반복 작업을 자동으로: 로그인 스크립트는 접속할 때마다 sudo 비밀번호 같은 물음에 답하고, 출력 트리거는 정한 글자가 출력되면 알리거나 대신 응답하고, 매크로는 친 입력을 다시 실행합니다(세션 하나 또는 동시 입력 대상 모두).
 
+일하는 동안 서버를 지켜봅니다: 모니터링 창은 서버 최대 6대의 CPU·메모리를 그래프로 그리고 가장 많이 찬 디스크를 보여 주며, 통합 로그 창은 세션 최대 4개의 출력을 받은 순서대로 섞어 여러 서버의 로그를 한 화면에서 따라가게 합니다. 두 창 모두 본창 가장자리에 자석처럼 붙습니다.
+
 포트 포워딩(로컬·원격·SOCKS 프록시)의 상태·연결 수·전송량을 보고, HTTP·SOCKS5 프록시, 경유 서버 체인, 프록시 명령을 거쳐 접속합니다.
 
 SSH 키를 만들어 열린 세션에서 서버에 등록하면 비밀번호를 치지 않아도 됩니다. 시리얼 장비는 받은 바이트를 HEX 로 보고, HEX 바이트를 보내고, XMODEM 으로 파일을 주고받습니다.
@@ -129,6 +145,8 @@ SSH 키를 만들어 열린 세션에서 서버에 등록하면 비밀번호를 
 - 터미널에서 ZMODEM(sz·rz) 파일 전송
 - SSH 키 만들기와 서버 등록
 - 시리얼 HEX 보기·보내기, XMODEM 파일 전송
+- 서버 모니터링: 서버 최대 6대의 CPU·메모리·디스크 그래프, Excel 내보내기
+- 통합 로그: 세션 최대 4개의 출력을 한 창에서, 필터·저장
 - 키워드 강조, 세션 로그 줄마다 시각
 - PuTTY·SecureCRT·Xshell·SSH config·AWS EC2 가져오기
 - 검색되는 도움말
@@ -143,7 +161,17 @@ SSH 키를 만들어 열린 세션에서 서버에 등록하면 비밀번호를 
 **추가 사용 조건**
 개인의 비상업적 사용은 무료입니다. 기업·단체·공공기관에서 또는 이를 위해 사용하려면 사용자별 유료 라이선스가 필요합니다. 문의: soli97403@gmail.com. 전체 라이선스는 앱의 설정 > 정보에서 볼 수 있습니다.
 
-**이 버전의 새로운 기능** (1.2.0, 613자)
+**이 버전의 새로운 기능** (1.3.0, 595자)
+- 서버 모니터링: 별도 창에서 서버 최대 6대의 CPU·메모리를 그래프로 보고, 가장 많이 찬 디스크를 확인하고, 최근 1시간을 차트와 함께 Excel 로 내보냅니다. 본창 가장자리에 붙습니다. Linux·macOS·FreeBSD·Windows 서버에서 터미널에 아무것도 입력하지 않고 읽습니다.
+- 통합 로그: 세션 창 최대 4개의 출력을 한 창에 모아 받은 순서대로 줄마다 봅니다(시각·창 이름 표시). 필터·일시 정지·저장·파일로 계속 쓰기. 직접 친 명령 줄은 빠집니다.
+- 창 제목 줄에 서버 OS(예: Rocky 9.8)를 보여 줍니다.
+- 끊긴 SFTP 전송을 이어서 보내고, 끝나면 checksum 으로 확인합니다. 전송 목록에서 취소할 수 있습니다.
+- DariTerm 을 다시 실행하면 두 번째 창을 띄우지 않고 떠 있던 창을 앞으로 가져옵니다.
+- 서버 편집에 고른 SSH 키 파일 이름이 보입니다.
+- 키 로그인이 안 돼 비밀번호를 물을 때 까닭과 서버에 키를 등록하는 방법을 알려 줍니다.
+- 수정: 접속 때 물은 비밀번호를 저장하면 공통 계정·키 계정이 바뀌던 문제, 복사 직후 붙여넣기가 가끔 비던 문제, 긴 접속 안내가 잘리던 문제.
+
+**1.2.0 의 새로운 기능** (지난 버전 — 참고용, 붙여 넣지 않는다)
 - 로그인 스크립트: 접속할 때마다 sudo 비밀번호 같은 물음에 답하고, 보관함 값을 보낼 수 있습니다.
 - 출력 트리거: 정한 글자가 출력되면 알림(Windows 알림 센터 포함)·소리·자동 응답. 모든 세션 또는 서버 하나에만.
 - 매크로: 치는 입력을 녹화하거나 출력을 기다려 가며 입력하는 단계를 만들고, 일괄 입력 대상 모두에서 실행합니다.

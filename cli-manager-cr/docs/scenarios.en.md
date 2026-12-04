@@ -1,6 +1,6 @@
 # DariTerm behavior scenarios
 
-> English version of [scenarios.md](./scenarios.md) (as of 2026-11-28, app 1.2.0). Format: "situation → what you do → what the app does".
+> English version of [scenarios.md](./scenarios.md) (as of 2026-12-04, app 1.3.0). Format: "situation → what you do → what the app does".
 
 ## Contents
 
@@ -26,6 +26,8 @@
 20. SSH keys
 21. Serial tools (hex and XMODEM)
 22. Help window
+23. Server monitoring
+24. Merged log
 
 ---
 
@@ -39,6 +41,7 @@
 | 1-4 | After first launch | — | If there are no servers yet and PuTTY saved sessions or `~/.ssh/config` exist, the **Import servers window opens once automatically** (not asked again). |
 | 1-5 | No tabs open | — | Start screen: [Quick connect] [Local terminal] [Add server] [Import from PuTTY] and a table of 12 shortcuts. |
 | 1-6 | Uninstall | Installed apps → DariTerm | Removes the program folder and shortcuts. **Server list, settings and encrypted accounts (`%APPDATA%\DariTerm\data`) are kept.** |
+| 1-7 | Launch again while running | Start DariTerm again from a shortcut or the Start menu | No second window: the open window is shown and brought to the front (one copy per data folder). |
 
 ## 2. App lock (protects server passwords and keys)
 
@@ -114,6 +117,7 @@
 | 6-10 | Server writes the clipboard | tmux, vim, etc. copy via OSC 52 | Put on this PC's clipboard (setting; read requests are always refused). |
 | 6-11 | Log output | Settings > Logs "Log terminal output" on (off by default) | Open connections start saving output to text files from that moment, new connections from the start. Turning it off stops recording. [Open log folder]. With "Keep ANSI codes" on (off by default) the log keeps color and cursor codes exactly as received. |
 | 6-12 | Pane context menu | Right-click a pane | Clear screen, Select all, Copy, Paste, Paste image, Find, Same server to the right/below, Open SFTP (file) panel, Reconnect, Close pane. |
+| 6-13 | See the server OS | The OS name next to `user@host:port` in the pane header (`unknown` at first) | For SSH it is read once on a separate channel when the pane opens, shown briefly like `Rocky 9.8` and saved with the server (nothing is typed into the terminal). Click and confirm to read it again by typing a command into the current shell (Telnet and serial too). If it differs from the saved OS, the pane shows one line. |
 
 ## 7. Tabs and split panes
 
@@ -285,6 +289,30 @@ Every setting is saved as soon as you change it (no Save button).
 | # | Situation | What you do | What the app does |
 |---|---|---|---|
 | 22-1 | Look up a feature | Question mark at the top left (or "Help for this section" in Settings) | Searches 30 feature descriptions, sorted by feature order or A–Z, with FAQ cards, screenshots (click to enlarge) and a resizable window. |
+
+## 23. Server monitoring
+
+| # | Situation | What you do | What the app does |
+|---|---|---|---|
+| 23-1 | Watch a server | Monitor icon (pulse) in an SSH pane header | Opens the monitoring window and adds a box for that server (up to 6, one per server — tells you if it is already there). Reads on a separate channel, typing nothing into the terminal. Interval in Settings > Connection (1–60 s, default 5). |
+| 23-2 | Read the graph | Hover a box | CPU (blue) and memory (green) on one graph, last hour, 25% grid. Time and % at that point. The box border uses the server pane's border color (red for Production). |
+| 23-3 | Disk | Right side of the box header | The fullest disk only, such as `/var 93%` (about every minute; orange from 80%, red from 90%). Hover for every disk's usage and free space. |
+| 23-4 | Keep it in Excel | "Export to Excel" in the box header | Save dialog → `.xlsx` with time, CPU and memory columns and a line chart. |
+| 23-5 | Snap to the main window | Drag the monitoring window near an edge of the main window | Snaps while dragging. Left/right: one column one box wide; top/bottom: one row. Follows the main window when it moves or resizes; drag away to restore the size. |
+| 23-6 | Unsupported server | An OS it cannot read | That box stops with "cannot monitor" (Linux, macOS, FreeBSD and Windows OpenSSH servers are read). |
+| 23-7 | Close a monitored session | Pane ✕ | Asks first; closing removes its box. Closing the main window closes the monitoring window too. |
+
+## 24. Merged log
+
+| # | Situation | What you do | What the app does |
+|---|---|---|---|
+| 24-1 | Several servers' logs on one screen | Merged log icon (scroll) in a pane header → `tail -F …` on the server | Opens the merged log window and adds the pane (up to 4; SSH, Telnet, serial, local). Output received from then on is split into lines and interleaved **in the order it arrives**, each with the time received (ms) and the pane name in the session color. |
+| 24-2 | Commands you type | Type a command in that pane | The prompt line, typed command and echoes such as `^C` are left out (command output is shown). Full-screen programs (vim, less) leave one marker line. |
+| 24-3 | Focus on or remove a pane | Name in the list at the top / ✕ / click the pane icon again | Clicking a name highlights that pane's lines. ✕ removes it with a "removed" marker. Closing the session pane removes it too (received lines stay). |
+| 24-4 | Find and pause | Filter box (regex `.*`, Exclude), [Pause], [Clear] | Only matching lines (or only non-matching with Exclude). Lines received while paused are kept and shown on resume. Keyword highlighting rules apply. |
+| 24-5 | Keep it in a file | [Save] / [Keep writing to a file] | Save writes the lines you see; keep writing appends every line received from then on, as `time  name  text`. If writing fails or the window closes mid-save, the partial file is deleted. |
+| 24-6 | Very busy output | Four panes printing thousands of lines a second | The terminals do not slow down. If the window cannot keep up it skips lines with one "n lines skipped" line (keep-writing still gets every line). Keeps the last 200,000 lines (Settings > Connection). |
+| 24-7 | Snap and close | Drag to a main window edge / window ✕ | Snaps like the monitoring window (not to a side the monitoring window already uses). Closing removes every pane and stops writing to the file. |
 
 ---
 
