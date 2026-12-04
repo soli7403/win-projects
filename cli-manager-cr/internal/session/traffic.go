@@ -9,6 +9,9 @@ import (
 // G_cdurTrafficInterval 은 세션 전송량 이벤트(session.traffic)를 보내는 간격이다 (session.md §8, D160).
 const G_cdurTrafficInterval = time.Second
 
+// g_cdurTrafficStopWait 는 StopTraffic 이 보고 고루틴이 끝나길 기다리는 최대 시간이다(앱 종료가 멈추지 않게, KI-016).
+const g_cdurTrafficStopWait = 2 * time.Second
+
 // TrafficInfo 는 세션 하나의 전송량이다 (spec/ipc.md session.traffic, D160).
 // 세션을 연 뒤 연결에서 읽은(In)·연결에 쓴(Out) 바이트 누적이고, 재접속해도 이어서 센다.
 // SSH 는 채널 데이터 기준이다(암호화·프로토콜 머리 제외). SFTP·포트 포워딩은 따로 센다(여기에 들지 않는다).
@@ -57,6 +60,7 @@ func (pSession *Session) send(conn Transport, bData []byte) error {
 type trafficLoop struct {
 	once   sync.Once
 	chStop chan struct{}
+	chDone chan struct{} // 보고 고루틴이 끝나면 닫힌다 — StopTraffic 이 기다린다 (KI-016)
 	// mapSent 는 마지막으로 보낸 값이다. 보고 고루틴(또는 시험의 collectTraffic 직접 호출) 하나만 쓴다.
 	mapSent map[string]TrafficInfo
 }
@@ -67,10 +71,13 @@ func (pManager *Manager) StartTraffic(durInterval time.Duration) {
 	pLoop := &pManager.traffic
 	pLoop.once.Do(func() {
 		chStop := make(chan struct{})
+		chDone := make(chan struct{})
 		pManager.mtxData.Lock()
 		pLoop.chStop = chStop
+		pLoop.chDone = chDone
 		pManager.mtxData.Unlock()
 		go func() {
+			defer close(chDone)
 			ticker := time.NewTicker(durInterval)
 			defer ticker.Stop()
 			for {
@@ -88,13 +95,22 @@ func (pManager *Manager) StartTraffic(durInterval time.Duration) {
 }
 
 // StopTraffic 은 주기 보고를 멈춘다. 시작하지 않았거나 이미 멈췄으면 아무 일도 하지 않는다.
+// 보고 고루틴이 끝날 때까지(최대 g_cdurTrafficStopWait) 기다리므로, 돌아온 뒤에는 session.traffic 을 더 보내지 않는다 (KI-016).
+// mtxData 를 놓고 기다린다(보고 고루틴의 collectTraffic 이 mtxData 를 잡는다).
 func (pManager *Manager) StopTraffic() {
 	pManager.mtxData.Lock()
 	chStop := pManager.traffic.chStop
+	chDone := pManager.traffic.chDone
 	pManager.traffic.chStop = nil
+	pManager.traffic.chDone = nil
 	pManager.mtxData.Unlock()
-	if chStop != nil {
-		close(chStop)
+	if chStop == nil {
+		return
+	}
+	close(chStop)
+	select {
+	case <-chDone:
+	case <-time.After(g_cdurTrafficStopWait):
 	}
 }
 

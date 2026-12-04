@@ -20,10 +20,23 @@ func psOut(t *testing.T, szScript string) string {
 	return strings.TrimSpace(string(bOut))
 }
 
+// refCpuMem 은 같은 때의 다른 출처로 잰 CPU(포맷 카운터, 언어 무관 WMI)와 메모리(사용 가능 KB 카운터 = 작업 관리자) 사용률이다.
+func refCpuMem(t *testing.T) (szCpu string, f64Mem float64) {
+	slRef := strings.Fields(psOut(t, `$f=Get-CimInstance Win32_PerfFormattedData_PerfOS_Processor -Filter "Name='_Total'";$m=Get-CimInstance Win32_PerfFormattedData_PerfOS_Memory;$o=Get-CimInstance Win32_OperatingSystem;"$($f.PercentProcessorTime) "+[math]::Round(100*(1-($m.AvailableKBytes/$o.TotalVisibleMemorySize)),1)`))
+	if len(slRef) < 2 {
+		t.Fatalf("비교 값을 읽지 못함: %q", slRef)
+	}
+	f64Mem, _ = strconv.ParseFloat(slRef[1], 64)
+	return slRef[0], f64Mem
+}
+
 func TestWindowsCommandValuesAndExit(t *testing.T) {
 	if testing.Short() {
 		t.Skip("short")
 	}
+	// 표본의 메모리는 바로 앞 비교 측정과 이번 비교 측정 사이에 잰 값이다 — 두 비교 값의 범위 ±3 이면 맞다고 본다.
+	// (한쪽만 보면 PC 가 바쁠 때 그 사이에 메모리가 움직여 틀렸다고 나온다, KI-016)
+	_, f64PrevMem := refCpuMem(t)
 	cmd := exec.Command("cmd", "/c", WindowsCommand(2))
 	pOut, _ := cmd.StdoutPipe()
 	var bufErr strings.Builder
@@ -39,12 +52,12 @@ func TestWindowsCommandValuesAndExit(t *testing.T) {
 		raw = append(raw, pScan.Text())
 		if s, bDone := pParser.feedLine(pScan.Text(), time.Now().UnixMilli()); bDone {
 			slSamples = append(slSamples, s)
-			// 같은 때의 다른 출처: CPU(포맷 카운터, 언어 무관 WMI), 메모리(사용 가능 MB 카운터 = 작업 관리자)
-			ref := psOut(t, `$f=Get-CimInstance Win32_PerfFormattedData_PerfOS_Processor -Filter "Name='_Total'";$m=Get-CimInstance Win32_PerfFormattedData_PerfOS_Memory;$o=Get-CimInstance Win32_OperatingSystem;"$($f.PercentProcessorTime) "+[math]::Round(100*(1-($m.AvailableKBytes/$o.TotalVisibleMemorySize)),1)`)
-			t.Logf("표본 %d: cpu=%.1f mem=%.1f | 비교 cpu=%s mem=%s", len(slSamples), s.M_f64Cpu, s.M_f64Mem, strings.Fields(ref)[0], strings.Fields(ref)[1])
-			if f64Ref, _ := strconv.ParseFloat(strings.Fields(ref)[1], 64); s.M_f64Mem < f64Ref-3 || s.M_f64Mem > f64Ref+3 {
-				t.Fatalf("memory %.1f vs %.1f", s.M_f64Mem, f64Ref)
+			szRefCpu, f64RefMem := refCpuMem(t)
+			t.Logf("표본 %d: cpu=%.1f mem=%.1f | 비교 cpu=%s mem=%.1f (앞 %.1f)", len(slSamples), s.M_f64Cpu, s.M_f64Mem, szRefCpu, f64RefMem, f64PrevMem)
+			if f64Lo, f64Hi := min(f64PrevMem, f64RefMem), max(f64PrevMem, f64RefMem); s.M_f64Mem < f64Lo-3 || s.M_f64Mem > f64Hi+3 {
+				t.Fatalf("memory %.1f vs %.1f~%.1f", s.M_f64Mem, f64Lo, f64Hi)
 			}
+			f64PrevMem = f64RefMem
 			if len(slSamples) > 1 && (s.M_f64Cpu < 0 || s.M_f64Cpu > 100) {
 				t.Fatalf("cpu = %.1f", s.M_f64Cpu)
 			}

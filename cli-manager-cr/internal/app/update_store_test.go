@@ -93,6 +93,7 @@ func newStoreTestService(t *testing.T) (*Service, *allEmitter) {
 	if errNew != nil {
 		t.Fatal(errNew)
 	}
+	t.Cleanup(func() { _ = pService.Close() }) // 감시 고루틴이 남아 다른 시험의 전역 가짜 창을 닫지 않게 (KI-016)
 	return pService, pEmit
 }
 

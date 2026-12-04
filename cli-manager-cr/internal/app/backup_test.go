@@ -28,6 +28,7 @@ func TestBackupRoundTrip(t *testing.T) {
 	if errSrc != nil {
 		t.Fatal(errSrc)
 	}
+	t.Cleanup(func() { _ = pSrc.Close() }) // 감시 고루틴이 남아 다른 시험의 전역 가짜 창을 닫지 않게 (KI-016)
 	szRouterCall := func(pService *Service, szChannel string, szArgs string) string {
 		szOut, errCall := pService.Router().Invoke(szChannel, szArgs)
 		if errCall != nil {
@@ -55,6 +56,7 @@ func TestBackupRoundTrip(t *testing.T) {
 	if errDst != nil {
 		t.Fatal(errDst)
 	}
+	t.Cleanup(func() { _ = pDst.Close() }) // 감시 고루틴이 남아 다른 시험의 전역 가짜 창을 닫지 않게 (KI-016)
 	pDst.SetBackupDialogs(&fakeDialogs{szPath: szPath})
 	szRouterCall(pDst, "backup.import", "[]")
 	if !strings.Contains(szRouterCall(pDst, "store.get", "[]"), `"alias":"web"`) {

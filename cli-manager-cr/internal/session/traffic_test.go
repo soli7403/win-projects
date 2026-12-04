@@ -130,3 +130,49 @@ func TestZmodemLinkCountsTraffic(t *testing.T) {
 		t.Fatalf("ZMODEM 연결 전송량: %+v", got)
 	}
 }
+
+// StopTraffic 은 보고 고루틴이 끝날 때까지 기다린다 — 보내던 보고가 StopTraffic 이 돌아온 뒤에 끝나지 않는다 (KI-016).
+// 고치기 전에는 채널만 닫고 돌아와, 느린 emit 이 멈춘 뒤에 기록됐다(부하가 큰 PC 에서 TestStartTrafficEmitsAndStops 가 흔들린 원인).
+func TestStopTrafficWaitsForInFlightReport(t *testing.T) {
+	rec := &trafficRecorder{}
+	chInFlight := make(chan struct{}, 1)
+	var mtxDone sync.Mutex
+	iDone := 0
+	pManager := NewManager(func(szEvent string, anyData ...any) {
+		if szEvent == "session.traffic" {
+			select {
+			case chInFlight <- struct{}{}:
+			default:
+			}
+			time.Sleep(50 * time.Millisecond) // 보내는 데 오래 걸리는 emit
+			mtxDone.Lock()
+			iDone++
+			mtxDone.Unlock()
+			return
+		}
+		rec.emit(szEvent, anyData...)
+	})
+	_, transport := openConnected(t, pManager, &rec.eventRecorder)
+	pManager.StartTraffic(5 * time.Millisecond)
+	transport.chIn <- []byte("12345")
+	select {
+	case <-chInFlight:
+	case <-time.After(time.Second):
+		t.Fatal("보고가 시작되지 않음")
+	}
+	pManager.StopTraffic()
+	mtxDone.Lock()
+	iAtStop := iDone
+	mtxDone.Unlock()
+	if iAtStop != 1 {
+		t.Fatalf("StopTraffic 이 보내던 보고를 기다리지 않음: 끝난 보고 %d", iAtStop)
+	}
+	transport.chIn <- []byte("more")
+	time.Sleep(60 * time.Millisecond)
+	mtxDone.Lock()
+	defer mtxDone.Unlock()
+	if iDone != iAtStop {
+		t.Fatalf("멈춘 뒤에 보고가 더 나감: %d → %d", iAtStop, iDone)
+	}
+	pManager.CloseAll()
+}

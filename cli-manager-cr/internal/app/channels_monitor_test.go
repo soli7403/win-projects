@@ -74,8 +74,9 @@ func TestMonitorWindowChannel(t *testing.T) {
 }
 
 func TestMonitorHeartbeatWatchdog(t *testing.T) {
+	// 한계는 신호 간격(50ms)의 20배 — -race·CPU 100% 에서 신호 루프가 수백 ms 밀려도 "끊김"으로 보지 않게 (KI-016)
 	durSaved := g_durHeartbeatLimit
-	g_durHeartbeatLimit = 300 * time.Millisecond
+	g_durHeartbeatLimit = time.Second
 	defer func() { g_durHeartbeatLimit = durSaved }()
 	pHost := &fakeMonitorHost{}
 	SetMonitorHost(pHost)
@@ -88,7 +89,7 @@ func TestMonitorHeartbeatWatchdog(t *testing.T) {
 	_, _ = pService.Router().Invoke("monitor.window", `["open"]`)
 
 	// 신호가 오는 동안은 열려 있다
-	tEnd := time.Now().Add(700 * time.Millisecond)
+	tEnd := time.Now().Add(1500 * time.Millisecond)
 	for time.Now().Before(tEnd) {
 		_, _ = pService.Router().Invoke("app.heartbeat", `[]`)
 		time.Sleep(50 * time.Millisecond)
@@ -100,7 +101,7 @@ func TestMonitorHeartbeatWatchdog(t *testing.T) {
 	pHost.mtxData.Lock()
 	pHost.bMinimised = true
 	pHost.mtxData.Unlock()
-	time.Sleep(600 * time.Millisecond)
+	time.Sleep(1500 * time.Millisecond)
 	if !pHost.MonitorWindowOpen() {
 		t.Fatal("closed while main window was minimised")
 	}
@@ -108,7 +109,7 @@ func TestMonitorHeartbeatWatchdog(t *testing.T) {
 	pHost.mtxData.Lock()
 	pHost.bMinimised = false
 	pHost.mtxData.Unlock()
-	tEnd = time.Now().Add(2 * time.Second)
+	tEnd = time.Now().Add(5 * time.Second)
 	for time.Now().Before(tEnd) && pHost.MonitorWindowOpen() {
 		time.Sleep(20 * time.Millisecond)
 	}

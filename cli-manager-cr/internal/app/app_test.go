@@ -12,6 +12,7 @@ func TestVaultAndCredThroughInvoke(t *testing.T) {
 	if errNew != nil {
 		t.Fatal(errNew)
 	}
+	t.Cleanup(func() { _ = pService.Close() }) // 감시 고루틴이 남아 다른 시험의 전역 가짜 창을 닫지 않게 (KI-016)
 	pRouter := pService.Router()
 
 	szStatus, errStatus := pRouter.Invoke("vault.status", "[]")
@@ -64,6 +65,7 @@ func TestStoreGetHasDefaults(t *testing.T) {
 	if errNew != nil {
 		t.Fatal(errNew)
 	}
+	t.Cleanup(func() { _ = pService.Close() }) // 감시 고루틴이 남아 다른 시험의 전역 가짜 창을 닫지 않게 (KI-016)
 	szStore, errStore := pService.Router().Invoke("store.get", "[]")
 	if errStore != nil || !strings.Contains(szStore, `"terminalTheme":"DariTerm Dark"`) {
 		t.Fatalf("store.get 기본값 누락: %v", errStore)
