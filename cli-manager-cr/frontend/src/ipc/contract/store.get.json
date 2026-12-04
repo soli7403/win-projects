@@ -35,6 +35,7 @@
     "licenseKey": "",
     "lineHeight": 1.15,
     "maxVerticalSplits": 3,
+    "mergedLogMaxLines": 200000,
     "monitorIntervalSec": 5,
     "osc52Copy": true,
     "recentCollapsed": false,

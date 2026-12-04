@@ -5,6 +5,7 @@ import (
 	"dariterm/internal/i18n"
 	"fmt"
 	"sync"
+	"sync/atomic"
 )
 
 // Manager 는 열린 세션을 id 로 찾는다.
@@ -13,6 +14,20 @@ type Manager struct {
 	mapSessions map[string]*Session
 	emit        EmitFunc
 	traffic     trafficLoop // 세션 전송량 주기 보고 (traffic.go, D160)
+	tap         atomic.Pointer[OutputTap]
+}
+
+// OutputTap 은 세션이 서버에서 읽은 출력을 **화면용 묶음(12ms)보다 먼저** 받는 쪽이다(통합 로그, D190).
+// 세션의 읽기 고루틴에서 불리므로 빨리 돌아와야 한다.
+type OutputTap func(szSessionId string, szText string)
+
+// SetOutputTap 은 출력 탭을 정한다(앱 시작 때 한 번). 이미 열린 세션에도 곧바로 적용된다. nil 이면 뗀다.
+func (pManager *Manager) SetOutputTap(fnTap OutputTap) {
+	if fnTap == nil {
+		pManager.tap.Store(nil)
+		return
+	}
+	pManager.tap.Store(&fnTap)
 }
 
 // NewManager 는 빈 세션 관리자를 만든다.
@@ -28,6 +43,7 @@ func (pManager *Manager) Open(cfg OpenConfig) (Info, error) {
 	}
 	cfg.Info.M_szId = szId
 	pSession := newSession(cfg, pManager.emit)
+	pSession.tap = &pManager.tap
 	pManager.mtxData.Lock()
 	pManager.mapSessions[szId] = pSession
 	pManager.mtxData.Unlock()

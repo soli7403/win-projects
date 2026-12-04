@@ -103,7 +103,10 @@ func main() {
 		log.Fatalf("assets: %v", errSub)
 	}
 	pApp := &App{}
-	var pMonitorWin *monitorWindow // 모니터 창(아래에서 만든다) — 창 메시지 가로채기가 끄는 도중 자석에 쓴다(D184)
+	// 보조 창들(모니터 창 D183, 통합 로그 창 D188 — 아래에서 만든다). 창 메시지 가로채기가 끄는 도중 자석에 쓰고(D184),
+	// 서로 같은 쪽에 붙지 않게 본다(D189). 앱이 돌기(Run) 전에 채운다.
+	var slAuxWins []*auxWindow
+	auxWins := func() []*auxWindow { return slAuxWins }
 	emitter := &Emitter{}
 	winHost := &lifecycleWindow{szDataDir: szDataDir}
 
@@ -124,7 +127,7 @@ func main() {
 		LogLevel: slog.LevelError,
 		Windows: application.WindowsOptions{
 			AdditionalBrowserArgs: debugBrowserArgs(), // 개발 빌드에서만 값이 있다
-			WndProcInterceptor:    dockInterceptor(func() *monitorWindow { return pMonitorWin }),
+			WndProcInterceptor:    dockInterceptor(auxWins),
 		},
 		OnShutdown: func() {
 			if winHost.pService == nil {
@@ -165,11 +168,18 @@ func main() {
 	})
 	winHost.pMain = mainWin
 	app.SetWindowControl(&wailsWindow{pWin: winHost})
-	pMonitorWin = &monitorWindow{pHost: winHost}
+	pMonitorWin := newMonitorWindow(winHost, auxWins)
 	app.SetMonitorHost(pMonitorWin) // 서버 모니터링 창 (D183)
-	// 모니터 창이 본창에 붙어 있으면 본창을 옮기거나 크기를 바꿀 때 따라간다 (자석, D184).
+	pMergedLogWin := newMergedLogWindow(winHost, auxWins)
+	app.SetMergedLogHost(pMergedLogWin) // 통합 로그 창 (D188)
+	slAuxWins = []*auxWindow{pMonitorWin.auxWindow, pMergedLogWin.auxWindow}
+	// 보조 창이 본창에 붙어 있으면 본창을 옮기거나 크기를 바꿀 때 따라간다 (자석, D184·D189).
 	for _, evt := range []events.WindowEventType{events.Common.WindowDidMove, events.Common.WindowDidResize, events.Common.WindowRestore} {
-		mainWin.OnWindowEvent(evt, func(*application.WindowEvent) { pMonitorWin.followMain() })
+		mainWin.OnWindowEvent(evt, func(*application.WindowEvent) {
+			for _, pAux := range slAuxWins {
+				pAux.followMain()
+			}
+		})
 	}
 
 	// 앱이 시작되면 이벤트를 보내기 시작한다(v2 의 OnStartup 자리).

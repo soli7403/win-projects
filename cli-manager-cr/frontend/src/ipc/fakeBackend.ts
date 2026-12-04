@@ -118,10 +118,27 @@ export function createFakeBackend(): Backend {
   const monSamples = new Map<string, { t: number; cpu: number; mem: number }[]>();
   let monTimer: ReturnType<typeof setInterval> | undefined;
   let monWindowOpen = false;
+  // 통합 로그(D188) 흉내: 칸 목록만 관리하고, 받은 줄을 이름을 붙여 mlog.lines 로 돌려준다(가짜 백엔드엔 창이 하나라 그 창으로 간다).
+  let mlogSlots: { sessionId: string; label: string; title: string; target: string; color?: string; env?: string; since: number }[] = [];
+  let mlogOpen = false;
+  let mlogSeq = 0;
+  let mlogRecording = '';
+  const mlogState = () => ({ slots: mlogSlots, max: 4, recording: mlogRecording });
+  const mlogSend = (lines: unknown[][]) => emit('mlog.lines', { seq: ++mlogSeq, lines });
+  // 백엔드는 세션 출력을 읽는 즉시 줄로 나눈다(D190) — 가짜에서는 session.data 를 보낼 때 줄바꿈으로만 나눠 흉내 낸다.
+  const mlogFeed = (sid: string, text: string) => {
+    const slot = mlogSlots.find((m) => m.sessionId === sid);
+    if (!slot) return;
+    const lines = text.split(/\r?\n/).slice(0, -1).map((l) => [sid, Date.now(), l.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, ''), '', slot.label]);
+    if (lines.length) mlogSend(lines);
+  };
   const emit = (event: EventName, ...args: unknown[]) => {
     listeners.get(event)?.forEach((h) => h(...args));
     // 세션 전송량 흉내(D160): 실제 백엔드는 1초마다 묶어 보내지만 가짜는 출력·입력 때마다 곧바로 보낸다.
-    if (event === 'session.data') countTraffic(String(args[0]), String(args[1] ?? ''), '');
+    if (event === 'session.data') {
+      countTraffic(String(args[0]), String(args[1] ?? ''), '');
+      mlogFeed(String(args[0]), String(args[1] ?? ''));
+    }
   };
   const traffic = new Map<string, { in: number; out: number }>();
   const byteLength = (s: string) => new TextEncoder().encode(s).length;
@@ -329,6 +346,57 @@ export function createFakeBackend(): Backend {
       return { open: monWindowOpen, count: monSlots.length };
     },
     'monitor.export': () => null,
+    'mlog.list': () => ({ ...mlogState(), dock: '' }),
+    'mlog.add': ([id]) => {
+      const sid = String(id);
+      const s = sessions.get(sid);
+      if (!s) throw new Error('세션이 없습니다');
+      if (mlogSlots.some((m) => m.sessionId === sid)) return { already: true };
+      if (mlogSlots.length >= 4) return { full: true };
+      const same = mlogSlots.filter((m) => m.title === s.title).length;
+      const label = same ? `${s.title} (${same + 1})` : s.title;
+      mlogSlots = [...mlogSlots, { sessionId: sid, label, title: s.title, target: s.target, color: s.color, env: s.env, since: Date.now() }];
+      if (!mlogOpen) {
+        mlogOpen = true;
+        emit('mlog.window', { open: true });
+      }
+      emit('mlog.state', mlogState());
+      mlogSend([[sid, Date.now(), `— ${label} 모으기 시작 —`, 'start', label]]);
+      return { ok: true };
+    },
+    'mlog.remove': ([id]) => {
+      const slot = mlogSlots.find((m) => m.sessionId === String(id));
+      if (!slot) return undefined;
+      mlogSlots = mlogSlots.filter((m) => m !== slot);
+      emit('mlog.state', mlogState());
+      mlogSend([[slot.sessionId, Date.now(), `— ${slot.label} 빠짐 —`, 'end', slot.label]]);
+      return undefined;
+    },
+    'mlog.ack': () => undefined,
+    'mlog.window': ([op]) => {
+      if (op === 'open') mlogOpen = true;
+      if (op === 'close') {
+        mlogOpen = false;
+        mlogSlots = [];
+        mlogRecording = '';
+        emit('mlog.state', mlogState());
+      }
+      if (op !== 'status') emit('mlog.window', { open: mlogOpen });
+      return { open: mlogOpen, count: mlogSlots.length };
+    },
+    'mlog.focus': ([id]) => {
+      if (!sessions.has(String(id))) return false;
+      emit('mlog.focus', { sessionId: String(id) });
+      return true;
+    },
+    'mlog.record': ([op]) => {
+      mlogRecording = op === 'start' ? 'C:\Users\demo\Documents\merged-log.log' : '';
+      emit('mlog.state', mlogState());
+      return mlogRecording;
+    },
+    'mlog.saveBegin': () => null,
+    'mlog.saveChunk': () => undefined,
+    'mlog.saveEnd': () => null,
     'app.heartbeat': () => undefined,
     // 서버 OS 읽기(D178) 흉내: 지금 창에 명령과 결과를 보이고, 저장된 서버면 서버 항목의 os 에 저장한다.
     'session.readOs': ([id]) => {

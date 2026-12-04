@@ -9,6 +9,7 @@ export function SettingsConnection() {
   const [autoReconnect, setAutoReconnect] = useSetting('autoReconnect');
   const [restoreLayout, setRestoreLayout] = useSetting('restoreLayout');
   const [monitorSec] = useSetting('monitorIntervalSec');
+  const [mlogMax] = useSetting('mergedLogMaxLines');
 
   return (
     <Group>
@@ -33,6 +34,17 @@ export function SettingsConnection() {
           max={60}
           fallback={5}
           onCommit={(v) => void saveSettings({ monitorIntervalSec: v })}
+        />
+      </Field>
+      {/* 통합 로그 보관 줄 수 (ui/merged-log.md §1, D188) */}
+      <Field label={t('mlog.maxLinesLabel')} help={t('mlog.maxLinesHelp')}>
+        <NumberField
+          label={t('mlog.maxLinesLabel')}
+          value={Number(mlogMax) || 200000}
+          min={50000}
+          max={1000000}
+          fallback={200000}
+          onCommit={(v) => void saveSettings({ mergedLogMaxLines: v })}
         />
       </Field>
     </Group>

@@ -33,6 +33,8 @@ type Service struct {
 	pLock     *lockState
 	pLogClean *logclean.Cleaner
 	pMonitor  *monitorState // 서버 모니터링 (D183)
+	// 통합 로그 (D188)
+	pMergedLog *mergedLogState
 }
 
 // G_ciSessionLogKeepDaysDefault 는 설정 sessionLogKeepDays 의 기본값이다 (data/store.md, session.md §6).
@@ -76,6 +78,12 @@ func NewService(szDataDir string, emitter ipc.Emitter) (*Service, error) {
 		pService.scheduleSync()
 	})
 	pService.pSessions = session.NewManager(func(szEvent string, anyData ...any) {
+		// 통합 로그에 연결 끊김·다시 연결 표시 줄을 넣는다 (D190, 본창을 거치지 않음).
+		if szEvent == "session.state" && pService.pMergedLog != nil && len(anyData) > 0 {
+			if info, bOk := anyData[0].(session.Info); bOk {
+				pService.pMergedLog.pMgr.SessionState(info.M_szId, info.M_szState)
+			}
+		}
 		pService.pRouter.Emit(szEvent, anyData...)
 	})
 	// 창 머리글의 세션별 전송량: 1초마다 바뀐 세션만 묶어 session.traffic 으로 보낸다 (D160).
@@ -103,6 +111,7 @@ func NewService(szDataDir string, emitter ipc.Emitter) (*Service, error) {
 	pService.registerSftp()
 	pService.registerClipboard()
 	pService.registerMonitor()
+	pService.registerMergedLog()
 	pService.startLogClean()
 	return pService, nil
 }
@@ -112,6 +121,9 @@ func (pService *Service) TermInput(szSessionId string, szText string) {
 	pSession, errGet := pService.pSessions.Get(szSessionId)
 	if errGet != nil {
 		return
+	}
+	if pService.pMergedLog != nil {
+		pService.pMergedLog.pMgr.Input(szSessionId, szText) // 그 줄의 에코는 통합 로그에 넣지 않는다 (D190)
 	}
 	pSession.Input(szText)
 }
@@ -133,6 +145,7 @@ func (pService *Service) Router() *ipc.Router {
 // Close 는 종료 시 store 를 즉시 저장하고 볼트를 잠근다.
 func (pService *Service) Close() error {
 	pService.stopMonitor()
+	pService.stopMergedLog()
 	pService.stopSync()
 	pService.stopAutoLock()
 	pService.stopUpdate()

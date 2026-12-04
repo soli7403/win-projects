@@ -454,3 +454,39 @@ button { font: inherit; color: inherit; }
 .mon-dot.mem { fill: #22c55e; }
 .mon-cursor { stroke: var(--fg-3); stroke-width: 1; vector-effect: non-scaling-stroke; stroke-dasharray: 2 2; }
 .mon-tip { position: absolute; top: 4px; background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 3px 6px; font-size: 11px; white-space: nowrap; pointer-events: none; font-variant-numeric: tabular-nums; z-index: 2; }
+
+/* 통합 로그 (ui/merged-log.md, D188) */
+.pane-mlog.on { color: var(--accent); }
+.mlog-app { height: 100vh; display: flex; flex-direction: column; background: var(--bg); color: var(--fg); box-sizing: border-box; }
+.mlog-chips { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 6px 8px 4px; min-height: 30px; }
+.mlog-chip { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 2px 0 8px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); font-size: 12px; cursor: pointer; user-select: none; }
+.mlog-chip:hover { background: var(--hover); }
+.mlog-chip.focus { border-width: 2px; padding-left: 7px; }
+.mlog-chip.hidden { opacity: 0.5; }
+.mlog-chip.hidden .mlog-chip-name { text-decoration: line-through; }
+.mlog-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.mlog-down { color: var(--warn); font-size: 11px; }
+.mlog-slots { margin-left: auto; }
+.mlog-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 2px 8px 6px; border-bottom: 1px solid var(--border); }
+.mlog-filter { width: 200px; height: 26px; padding: 0 8px; font-size: 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); color: var(--fg); }
+.mlog-filter.invalid { border-color: var(--danger); }
+.mlog-tog { height: 26px; min-width: 28px; padding: 0 7px; font-size: 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); color: var(--fg-2); cursor: pointer; font-family: var(--mono, monospace); }
+.mlog-tog.on, .mlog-tools .btn.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.mlog-sep { width: 1px; height: 18px; background: var(--border); margin: 0 2px; }
+.mlog-grow { flex: 1; }
+.mlog-err { color: var(--danger); }
+.mlog-count { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mlog-hiddenbar { padding: 3px 10px; background: var(--panel-2); color: var(--fg-3); border-bottom: 1px solid var(--border); }
+.mlog-listwrap { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.mlog-list { position: relative; flex: 1; min-height: 0; overflow: auto; font-family: var(--mono, monospace); font-size: 12px; }
+.mlog-spacer { position: relative; }
+.mlog-row { position: absolute; left: 0; right: 0; height: 18px; line-height: 18px; white-space: pre; padding: 0 8px; display: flex; gap: 10px; }
+.mlog-row:hover { background: var(--hover); }
+.mlog-row.dim { opacity: 0.45; }
+.mlog-row.mark .mlog-text { color: var(--fg-3); font-style: italic; }
+.mlog-time { color: var(--fg-3); flex: none; font-variant-numeric: tabular-nums; }
+.mlog-label { flex: none; font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+.mlog-text { flex: none; }
+.mlog-nolines, .mlog-locked { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; font-size: 12.5px; color: var(--fg-3); pointer-events: none; }
+.mlog-locked { position: relative; flex: 1; }
+.mlog-tobottom { position: absolute; bottom: 12px; right: 22px; box-shadow: var(--shadow); z-index: 2; }

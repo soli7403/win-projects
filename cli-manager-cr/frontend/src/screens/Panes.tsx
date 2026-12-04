@@ -1,6 +1,6 @@
 // 칸·분할 화면. 근거: spec/ui/panes.md §2, §4(크기 조절), §7(끌어 놓기), spec/ui/tokens.md §3(칸·분할선).
 import { useRef, useState, type DragEvent, type PointerEvent as RPointerEvent, type ReactNode } from 'react';
-import { Link, Rows2, Square, RotateCw, X, Search, ZoomIn, Image as ImageIcon, ArrowLeftRight, Activity } from 'lucide-react';
+import { Link, Rows2, Square, RotateCw, X, Search, ZoomIn, Image as ImageIcon, ArrowLeftRight, Activity, ScrollText } from 'lucide-react';
 import type { LayoutNode, PaneNode, SplitNode, Dir } from '../lib/layout';
 import { edgeToSplit, edgeZone, findPane, paneIds, type Edge } from '../lib/layout';
 import { groupOf, useWorkspace, type Tab } from "../state/workspace";
@@ -15,6 +15,7 @@ import type { MenuItem } from '../state/ui';
 import type { HostOs, SessionInfo } from '../ipc/types';
 import { OS_PROBE_COMMAND, hasOsButton, shownOs } from '../lib/osProbe';
 import { addMonitor, monitorServerKey, useMonitor } from '../state/monitor';
+import { toggleMergedLog, useMergedLog } from '../state/mergedLog';
 import { isFileDrag, hoverStart, hoverEnd, dropFiles } from './fileDrag';
 // 이 파일은 t 를 지역 변수 이름으로 쓰므로 번역 함수는 tr 로 가져온다(D75).
 import { relabel, t as tr } from '../i18n';
@@ -169,6 +170,30 @@ export function PaneMonitorButton({ info }: { info: SessionInfo }) {
       onClick={() => void addMonitor(info.id)}
     >
       <Activity size={12} />
+    </button>
+  );
+}
+
+/**
+ * 창 머리글의 통합 로그 아이콘 (ui/merged-log.md §1, D188): 모든 세션 종류. 누르면 이 창의 출력을 통합 로그에 넣고 통합 로그 창을 띄운다.
+ * 들어 있으면 켜진 모양이고 누르면 즉시 뺀다(묻지 않는다). 연결되지 않았으면(들어 있지 않을 때) 비활성. 4개가 차면 알림 창.
+ */
+export function PaneMergedLogButton({ info }: { info: SessionInfo }) {
+  const inLog = useMergedLog((s) => s.slots.some((x) => x.sessionId === info.id));
+  const connected = info.state === 'connected';
+  const title = inLog ? tr('mlog.paneOn') : connected ? tr('mlog.paneAdd') : tr('mlog.paneNeedConnect');
+  return (
+    <button
+      className={`icon-btn small pane-mlog${inLog ? ' on' : ''}`}
+      title={title}
+      aria-label={title}
+      aria-pressed={inLog}
+      disabled={!connected && !inLog}
+      data-testid="pane-mergedlog"
+      onMouseDown={(e) => e.stopPropagation()}
+      onClick={() => void toggleMergedLog(info.id)}
+    >
+      <ScrollText size={12} />
     </button>
   );
 }
@@ -382,6 +407,7 @@ function PaneView({ tab, pane, total }: { tab: Tab; pane: PaneNode; total: numbe
         {info && <span className="faint small pane-target">{info.target}</span>}
         {hasOsButton(info) && <PaneOsButton info={info!} />}
         {info?.protocol === 'ssh' && <PaneMonitorButton info={info} />}
+        {info && <PaneMergedLogButton info={info} />}
         {forwards.length > 0 && (
           <button
             className={`pane-fwd${fwdFailed ? ' failed' : ''}`}

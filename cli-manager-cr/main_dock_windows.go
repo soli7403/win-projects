@@ -116,43 +116,46 @@ func physicalMinSize(pWin *application.WebviewWindow, iW, iH int) (int, int) {
 const g_cuWmMoving = 0x0216
 
 // dockInterceptor 는 Wails 의 창 메시지 가로채기(WindowsOptions.WndProcInterceptor)다.
-// 모니터 창의 WM_MOVING 에서 자석 붙이기를 한다 — 끄는 도중에 본창 가장자리에 딱 붙는다(D184).
+// 보조 창(모니터 창·통합 로그 창)의 WM_MOVING 에서 자석 붙이기를 한다 — 끄는 도중에 본창 가장자리에 딱 붙는다(D184·D189).
 // 메시지는 그대로 Wails 에 넘긴다(위치만 RECT 에서 고친다).
-func dockInterceptor(fnMon func() *monitorWindow) func(hWnd uintptr, uiMsg uint32, wParam, lParam uintptr) (uintptr, bool) {
+func dockInterceptor(fnWins func() []*auxWindow) func(hWnd uintptr, uiMsg uint32, wParam, lParam uintptr) (uintptr, bool) {
 	return func(hWnd uintptr, uiMsg uint32, wParam, lParam uintptr) (uintptr, bool) {
 		if uiMsg != g_cuWmMoving || lParam == 0 {
 			return 0, false
 		}
-		if pMon := fnMon(); pMon != nil {
-			pMon.onMoving(hWnd, (*winRect)(unsafe.Add(unsafe.Pointer(nil), lParam))) // lParam 은 시스템이 준 RECT 주소
+		for _, pAux := range fnWins() {
+			if pAux != nil && pAux.onMoving(hWnd, (*winRect)(unsafe.Add(unsafe.Pointer(nil), lParam))) { // lParam 은 시스템이 준 RECT 주소
+				break
+			}
 		}
 		return 0, false
 	}
 }
 
-// onMoving 은 모니터 창을 끄는 중 옮겨질 자리(pRect, 바깥 사각형)를 자석 붙이기로 고친다.
-func (pMon *monitorWindow) onMoving(hWnd uintptr, pRect *winRect) {
-	pWin := pMon.current()
+// onMoving 은 이 보조 창을 끄는 중 옮겨질 자리(pRect, 바깥 사각형)를 자석 붙이기로 고친다. 이 창의 메시지가 아니면 false.
+func (pAux *auxWindow) onMoving(hWnd uintptr, pRect *winRect) bool {
+	pWin := pAux.current()
 	if pWin == nil || pWin.NativeWindow() == nil || uintptr(pWin.NativeWindow()) != hWnd {
-		return
+		return false
 	}
 	outer, visible, _, bOk := outerAndVisible(pWin)
 	if !bOk {
-		return
+		return true
 	}
 	iL, iT := int(visible.iLeft-outer.iLeft), int(visible.iTop-outer.iTop)
 	iR, iB := int(outer.iRight-visible.iRight), int(outer.iBottom-visible.iBottom)
 	prop := rect{X: int(pRect.iLeft) + iL, Y: int(pRect.iTop) + iT,
 		W: int(pRect.iRight-pRect.iLeft) - iL - iR, H: int(pRect.iBottom-pRect.iTop) - iT - iB}
-	main, bMain := pMon.mainUsable()
+	main, bMain := pAux.mainUsable()
 	szSide := ""
 	if bMain {
 		iSnap, _ := physicalMinSize(pWin, G_ciDockSnap, 0)
-		prop, szSide = magnetSnap(prop, main, iSnap)
+		prop, szSide = magnetSnap(prop, main, iSnap, pAux.blockedSides())
 	}
-	pMon.mtxData.Lock()
-	pMon.bMoving, pMon.szPending = true, szSide
-	pMon.mtxData.Unlock()
+	pAux.mtxData.Lock()
+	pAux.bMoving, pAux.szPending = true, szSide
+	pAux.mtxData.Unlock()
 	pRect.iLeft, pRect.iTop = int32(prop.X-iL), int32(prop.Y-iT)
 	pRect.iRight, pRect.iBottom = int32(prop.right()+iR), int32(prop.bottom()+iB)
+	return true
 }

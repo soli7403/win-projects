@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"dariterm/internal/dialog"
+	"dariterm/internal/mergedlog"
 	"dariterm/internal/session"
 	"dariterm/internal/transport"
 )
@@ -155,6 +156,9 @@ func (pService *Service) registerSession() {
 		}
 		if pService.pMonitor != nil {
 			pService.pMonitor.pMgr.Remove(szId) // 세션을 닫으면 그 모니터링도 닫는다 (D183)
+		}
+		if pService.pMergedLog != nil {
+			pService.pMergedLog.pMgr.Remove(szId, mergedlog.G_cszKindClosed) // 통합 로그에서도 뺀다 — 받은 줄은 남는다 (D188)
 		}
 		pService.pSessions.Close(szId)
 		return nil, nil

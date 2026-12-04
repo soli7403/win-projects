@@ -79,6 +79,8 @@ var g_mapSettingsDefault = map[string]any{
 	"domainNoticeDone": false,
 	// D183: 서버 모니터링 주기(초, 1~60). 모니터 창의 칸마다 이 주기로 CPU·메모리를 읽는다 (behavior/monitor.md).
 	"monitorIntervalSec": 5,
+	// D188: 통합 로그 창이 메모리에 두는 최근 줄 수(50000~1000000). 넘으면 오래된 줄부터 지운다 (behavior/merged-log.md §4).
+	"mergedLogMaxLines": 200000,
 }
 
 // g_slArrayKeys 는 값이 항상 배열이어야 하는 최상위 키다 (data/store.md §1).

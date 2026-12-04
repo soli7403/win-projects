@@ -1,6 +1,8 @@
 package main
 
-// 모니터 창 자석 붙이기 (spec/ui/monitor.md §3, D184): 모니터 창을 본창 가장자리 가까이에 놓으면 그쪽에 붙는다.
+// 보조 창(모니터 창·통합 로그 창) 자석 붙이기 (spec/ui/monitor.md §3, D184 · spec/ui/merged-log.md §4, D189):
+// 보조 창을 본창 가장자리 가까이에 놓으면 그쪽에 붙는다. 다른 보조 창이 이미 붙은 쪽에는 붙지 않는다.
+// 아래 설명과 이름의 "모니터 창"은 보조 창 하나를 뜻한다.
 //   - 좌우에 붙으면 본창 높이에 맞추고(모니터 창 폭은 그대로), 상하에 붙으면 본창 폭에 맞춘다(높이는 그대로).
 //   - 붙은 동안 본창을 옮기거나 크기를 바꾸면 따라간다. 멀리 끌어 놓으면 떨어진다.
 // 좌표는 화면 픽셀이고 "보이는 창 테두리" 기준이다(Windows 의 보이지 않는 크기 조절 테두리를 뺀 것 — main_dock_windows.go).
@@ -51,10 +53,11 @@ func overlap(a0, a1, b0, b1 int) int {
 // ② 안쪽 — 모니터 창을 본창 위에 겹쳐 그 가장자리에 맞춰 놓음(모니터 오른쪽 끝 ≈ 본창 오른쪽 끝 → right).
 // 화면에 본창 바깥 자리가 모자라면 사용자는 ②처럼 놓는다(2026-12-03 사용자 보고 "마그네틱 기능이 안되는데?").
 // 그 가장자리를 따라 조금이라도 겹쳐 있어야 한다. 여러 쪽이 가까우면 가장 가까운 쪽.
-func snapSide(mon rect, main rect, iSnap int) string {
+// mBlocked 의 쪽(다른 보조 창이 이미 붙은 쪽, D189)에는 붙지 않는다. nil 이면 막힌 쪽 없음.
+func snapSide(mon rect, main rect, iSnap int, mBlocked map[string]bool) string {
 	szBest, iBest := "", iSnap+1
 	try := func(szSide string, iDist int, iOver int) {
-		if iOver > 0 && iDist <= iSnap && iDist < iBest {
+		if iOver > 0 && iDist <= iSnap && iDist < iBest && !mBlocked[szSide] {
 			szBest, iBest = szSide, iDist
 		}
 	}
@@ -81,7 +84,8 @@ func snapSide(mon rect, main rect, iSnap int) string {
 //   - 붙은 변을 따라 끝도 맞춘다(좌우로 붙었으면 위끝·아래끝, 상하로 붙었으면 왼끝·오른끝이 iSnap 안이면).
 //
 // 돌려주는 값: 붙인 사각형, 붙은 쪽(둘 다면 더 가까운 쪽, 없으면 "").
-func magnetSnap(mon rect, main rect, iSnap int) (rect, string) {
+// mBlocked 의 쪽(다른 보조 창이 이미 붙은 쪽, D189)은 당기지 않는다. nil 이면 막힌 쪽 없음.
+func magnetSnap(mon rect, main rect, iSnap int, mBlocked map[string]bool) (rect, string) {
 	r := mon
 	// 그 변을 따라 가까이 있어야 한다(조금 떨어져 있어도 iSnap 안이면).
 	bNearVert := overlap(mon.Y-iSnap, mon.bottom()+iSnap, main.Y, main.bottom()) > 0
@@ -89,19 +93,19 @@ func magnetSnap(mon rect, main rect, iSnap int) (rect, string) {
 
 	szSideX, iDx := "", 0
 	if bNearVert {
-		if d := main.X - mon.right(); absInt(d) <= iSnap { // 모니터 오른쪽 끝 → 본창 왼쪽 끝
+		if d := main.X - mon.right(); absInt(d) <= iSnap && !mBlocked[g_cszDockLeft] { // 모니터 오른쪽 끝 → 본창 왼쪽 끝
 			szSideX, iDx = g_cszDockLeft, d
 		}
-		if d := main.right() - mon.X; absInt(d) <= iSnap && (szSideX == "" || absInt(d) < absInt(iDx)) {
+		if d := main.right() - mon.X; absInt(d) <= iSnap && !mBlocked[g_cszDockRight] && (szSideX == "" || absInt(d) < absInt(iDx)) {
 			szSideX, iDx = g_cszDockRight, d
 		}
 	}
 	szSideY, iDy := "", 0
 	if bNearHorz {
-		if d := main.Y - mon.bottom(); absInt(d) <= iSnap {
+		if d := main.Y - mon.bottom(); absInt(d) <= iSnap && !mBlocked[g_cszDockTop] {
 			szSideY, iDy = g_cszDockTop, d
 		}
-		if d := main.bottom() - mon.Y; absInt(d) <= iSnap && (szSideY == "" || absInt(d) < absInt(iDy)) {
+		if d := main.bottom() - mon.Y; absInt(d) <= iSnap && !mBlocked[g_cszDockBottom] && (szSideY == "" || absInt(d) < absInt(iDy)) {
 			szSideY, iDy = g_cszDockBottom, d
 		}
 	}

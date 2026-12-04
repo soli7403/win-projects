@@ -25,7 +25,7 @@ func TestSnapSide(t *testing.T) {
 		{"안쪽 가운데는 안 붙음", rect{X: 400, Y: 300, W: 300, H: 200}, ""},
 	}
 	for _, tc := range cases {
-		if szGot := snapSide(tc.mon, g_rcMain, G_ciDockSnap); szGot != tc.szWant {
+		if szGot := snapSide(tc.mon, g_rcMain, G_ciDockSnap, nil); szGot != tc.szWant {
 			t.Errorf("%s: got %q want %q", tc.szName, szGot, tc.szWant)
 		}
 	}
@@ -93,7 +93,7 @@ func TestMagnetSnap(t *testing.T) {
 		{"모서리: 둘 다 붙고 더 가까운 쪽", rect{X: 1110, Y: 705, W: 300, H: 200}, rect{X: 1100, Y: 700, W: 300, H: 200}, g_cszDockBottom},
 	}
 	for _, tc := range cases {
-		got, szSide := magnetSnap(tc.mon, g_rcMain, G_ciDockSnap)
+		got, szSide := magnetSnap(tc.mon, g_rcMain, G_ciDockSnap, nil)
 		if got != tc.want || szSide != tc.szSide {
 			t.Errorf("%s: got %+v %q want %+v %q", tc.szName, got, szSide, tc.want, tc.szSide)
 		}
@@ -113,5 +113,25 @@ func TestSlotSize(t *testing.T) {
 	}
 	if !bVertical(g_cszDockLeft) || bVertical(g_cszDockTop) || bVertical("") {
 		t.Error("bVertical")
+	}
+}
+
+// 다른 보조 창이 이미 붙은 쪽에는 붙지 않는다(D189): 그쪽은 당기지 않고, 다른 쪽은 그대로 붙는다.
+func TestDockBlockedSide(t *testing.T) {
+	mBlocked := map[string]bool{g_cszDockRight: true}
+	if szGot := snapSide(rect{X: 1115, Y: 150, W: 300, H: 200}, g_rcMain, G_ciDockSnap, mBlocked); szGot != "" {
+		t.Errorf("blocked right: got %q", szGot)
+	}
+	if szGot := snapSide(rect{X: -210, Y: 300, W: 300, H: 200}, g_rcMain, G_ciDockSnap, mBlocked); szGot != g_cszDockLeft {
+		t.Errorf("left still docks: got %q", szGot)
+	}
+	// 오른쪽·아래 모서리: 오른쪽이 막혔으면 아래로만 붙고 가로 위치는 그대로
+	got, szSide := magnetSnap(rect{X: 1110, Y: 705, W: 300, H: 200}, g_rcMain, G_ciDockSnap, mBlocked)
+	if szSide != g_cszDockBottom || got != (rect{X: 1110, Y: 700, W: 300, H: 200}) {
+		t.Errorf("corner with blocked right: got %+v %q", got, szSide)
+	}
+	mon := rect{X: 1115, Y: 300, W: 300, H: 200}
+	if got, szSide := magnetSnap(mon, g_rcMain, G_ciDockSnap, mBlocked); szSide != "" || got != mon {
+		t.Errorf("blocked right must not pull: got %+v %q", got, szSide)
 	}
 }

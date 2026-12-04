@@ -24,6 +24,7 @@ import { startLayoutPersistence } from "./state/layoutSave";
 import { startImportSuggestion } from "./state/importSuggest";
 import { subscribeUpdateEvents, useUpdate } from './state/update';
 import { subscribeMonitorEvents } from './state/monitor';
+import { startMergedLog } from './state/mergedLog';
 import { Settings } from './screens/Settings';
 import { ImportDialog } from './screens/ImportDialog';
 import { HelpDialog } from './screens/HelpDialog';
@@ -73,6 +74,7 @@ export function App() {
         startMacros(),
         subscribeUpdateEvents(),
         subscribeMonitorEvents(),
+        startMergedLog(),
         startHeartbeat(),
         b.on('ui.request', (r: UiRequest) => useRequests.getState().push(r)),
       ];

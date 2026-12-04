@@ -35,6 +35,6 @@ func workArea(pWin *application.WebviewWindow) (rect, bool) {
 }
 
 // dockInterceptor 는 Windows 밖에서는 쓰지 않는다(놓을 때만 붙인다).
-func dockInterceptor(fnMon func() *monitorWindow) func(hWnd uintptr, uiMsg uint32, wParam, lParam uintptr) (uintptr, bool) {
+func dockInterceptor(fnWins func() []*auxWindow) func(hWnd uintptr, uiMsg uint32, wParam, lParam uintptr) (uintptr, bool) {
 	return nil
 }

@@ -39,19 +39,20 @@ type Session struct {
 	batcher      *Batcher
 	credit       *Credit // 출력 흐름 제어 (session.md §8)
 	logger       *Logger
-	dialing      bool           // Dialer 를 부르는 중 (같은 세션에 접속이 두 번 겹치지 않게)
-	waitUnlock   bool           // 앱 잠금 해제를 기다리는 중 (ErrWaitUnlock, session.md §4)
-	tConnected   time.Time      // 지금 연결이 맺어진 시각 (서버 종료가 사용자 종료인지 가릴 때 쓴다)
-	tLastInput   time.Time      // 지금 연결에 사용자 입력을 마지막으로 보낸 시각 (없으면 zero)
-	iLogSyncSec  int            // 세션 로그 내려 쓰기 주기(초). 설정을 바꾸면 SetLogSyncSec 으로 갱신된다
-	bLogStamp    bool           // 세션 로그 줄 앞에 시각을 붙일지. 설정을 바꾸면 SetLogTimestamp 로 갱신된다
-	bLogAnsi     bool           // 세션 로그에 ANSI 시퀀스를 그대로 쓸지. 설정을 바꾸면 SetLogAnsi 로 갱신된다
-	zActive      atomic.Bool    // ZMODEM 전송 중 (터미널 입력을 서버로 보내지 않는다)
-	zCancel      atomic.Bool    // 사용자가 ZMODEM 전송을 취소했다
-	traffic      trafficCounter // 세션을 연 뒤 연결에서 읽은·쓴 바이트 (traffic.go, D160)
-	xmodemState                 // HEX 보기·XMODEM 전송 (serialtools.go, D163·D164)
-	osProbe      *osProbe       // 진행 중인 서버 OS 읽기 (osprobe.go, D178). 없으면 nil
-	osBgDone     bool           // 이 창(세션)에서 OS 백그라운드 읽기를 이미 했다 (D180, 재접속해도 다시 하지 않는다)
+	dialing      bool                       // Dialer 를 부르는 중 (같은 세션에 접속이 두 번 겹치지 않게)
+	waitUnlock   bool                       // 앱 잠금 해제를 기다리는 중 (ErrWaitUnlock, session.md §4)
+	tConnected   time.Time                  // 지금 연결이 맺어진 시각 (서버 종료가 사용자 종료인지 가릴 때 쓴다)
+	tLastInput   time.Time                  // 지금 연결에 사용자 입력을 마지막으로 보낸 시각 (없으면 zero)
+	iLogSyncSec  int                        // 세션 로그 내려 쓰기 주기(초). 설정을 바꾸면 SetLogSyncSec 으로 갱신된다
+	bLogStamp    bool                       // 세션 로그 줄 앞에 시각을 붙일지. 설정을 바꾸면 SetLogTimestamp 로 갱신된다
+	bLogAnsi     bool                       // 세션 로그에 ANSI 시퀀스를 그대로 쓸지. 설정을 바꾸면 SetLogAnsi 로 갱신된다
+	zActive      atomic.Bool                // ZMODEM 전송 중 (터미널 입력을 서버로 보내지 않는다)
+	zCancel      atomic.Bool                // 사용자가 ZMODEM 전송을 취소했다
+	traffic      trafficCounter             // 세션을 연 뒤 연결에서 읽은·쓴 바이트 (traffic.go, D160)
+	xmodemState                             // HEX 보기·XMODEM 전송 (serialtools.go, D163·D164)
+	osProbe      *osProbe                   // 진행 중인 서버 OS 읽기 (osprobe.go, D178). 없으면 nil
+	osBgDone     bool                       // 이 창(세션)에서 OS 백그라운드 읽기를 이미 했다 (D180, 재접속해도 다시 하지 않는다)
+	tap          *atomic.Pointer[OutputTap] // 관리자의 출력 탭(통합 로그, D190). Manager.Open 이 건다 — 시험의 세션은 nil
 }
 
 // G_cdurUserExitWindow 는 서버가 셸을 끝냈을 때 "사용자가 끝낸 것"으로 보는 시간 창이다 (session.md §4).
@@ -103,9 +104,15 @@ func (pSession *Session) publishState() {
 }
 
 // writeOutput 은 화면 출력 조각을 묶음기와 로그로 보낸다.
+// 출력 탭(통합 로그)이 있으면 묶음기보다 먼저 그대로 넘긴다 — 읽은 그때의 시각·순서로 합치게(D190).
 func (pSession *Session) writeOutput(szText string) {
 	if szText == "" {
 		return
+	}
+	if pSession.tap != nil {
+		if pFn := pSession.tap.Load(); pFn != nil {
+			(*pFn)(pSession.cfg.Info.M_szId, szText)
+		}
 	}
 	pSession.batcher.Add(szText)
 	pSession.mtxData.Lock()

@@ -220,7 +220,8 @@ func (pService *Service) registerMonitor() {
 	go pService.watchHeartbeat(pState, g_durHeartbeatLimit) // 한계는 띄우는 쪽에서 읽는다(고루틴 안에서 읽으면 시험이 바꾸는 값과 race)
 }
 
-// watchHeartbeat 는 모니터 창이 떠 있는 동안 본창 신호를 본다. 끊기면 모니터링을 멈추고 모니터 창을 닫는다.
+// watchHeartbeat 는 모니터 창이나 통합 로그 창이 떠 있는 동안 본창 신호를 본다.
+// 끊기면 모니터링을 멈추고 모니터 창을 닫고, 통합 로그도 비우고 그 창을 닫는다 (D183·D188).
 func (pService *Service) watchHeartbeat(pState *monitorState, durLimit time.Duration) {
 	ticker := time.NewTicker(durLimit / 6)
 	defer ticker.Stop()
@@ -231,7 +232,10 @@ func (pService *Service) watchHeartbeat(pState *monitorState, durLimit time.Dura
 		case <-ticker.C:
 		}
 		host := monitorHost()
-		if host == nil || !host.MonitorWindowOpen() {
+		logHost := mergedLogHost()
+		bMonitorOpen := host != nil && host.MonitorWindowOpen()
+		bLogOpen := logHost != nil && logHost.MergedLogWindowOpen()
+		if host == nil || (!bMonitorOpen && !bLogOpen) {
 			continue
 		}
 		if host.MainWindowMinimised() {
@@ -244,8 +248,16 @@ func (pService *Service) watchHeartbeat(pState *monitorState, durLimit time.Dura
 		durSilent := time.Since(pState.tLastBeat)
 		pState.mtxBeat.Unlock()
 		if durSilent > durLimit {
-			pState.pMgr.RemoveAll()
-			host.CloseMonitorWindow()
+			if bMonitorOpen {
+				pState.pMgr.RemoveAll()
+				host.CloseMonitorWindow()
+			}
+			if bLogOpen {
+				if pService.pMergedLog != nil {
+					pService.pMergedLog.pMgr.RemoveAll()
+				}
+				logHost.CloseMergedLogWindow()
+			}
 		}
 	}
 }

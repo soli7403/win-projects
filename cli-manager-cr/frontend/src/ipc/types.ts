@@ -212,6 +212,8 @@ export interface Settings {
   domainNoticeDone: boolean;
   /** 서버 모니터링 주기(초, 1~60, behavior/monitor.md, D183). */
   monitorIntervalSec: number;
+  /** 통합 로그 창이 메모리에 두는 최근 줄 수(50000~1000000, behavior/merged-log.md §4, D188). */
+  mergedLogMaxLines: number;
   [extra: string]: unknown;
 }
 

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { formatDuration } from "../lib/format";
 import { findPane } from '../lib/layout';
-import { CircleHelp, Code, Link, Lock as LockIcon, LockOpen, PanelLeft, Settings, Unlink, Activity } from 'lucide-react';
+import { CircleHelp, Code, Link, Lock as LockIcon, LockOpen, PanelLeft, Settings, Unlink, Activity, ScrollText } from 'lucide-react';
 import { TabBar, TAB_MIME } from './TabBar';
 import { PaneTree } from './Panes';
 import { useWorkspace, isSplit } from '../state/workspace';
@@ -22,6 +22,7 @@ import { toggleRecording, useMacros } from '../state/macros';
 import { relabel, t as tr, type MsgId } from '../i18n';
 import { usageShort, useUsageView } from './LicensePanel';
 import { toggleMonitorWindow, useMonitor } from '../state/monitor';
+import { toggleMergedLogWindow, useMergedLog } from '../state/mergedLog';
 
 /** 왼쪽 위 아이콘 묶음: 서버 목록 · 명령 모음 · 일괄 입력 · 설정 (앱 잠그기는 오른쪽 아래 상태 표시줄, D67). 서버 목록이 열려 있으면 가로, 접혀 있으면 세로 막대. */
 export function ToolRow({ vertical }: { vertical: boolean }) {
@@ -31,6 +32,7 @@ export function ToolRow({ vertical }: { vertical: boolean }) {
   const pushToast = useApp((s) => s.pushToast);
   const linkInput = useUi((s) => s.linkInput);
   const monitorOpen = useMonitor((s) => s.windowOpen);
+  const mergedLogOpen = useMergedLog((s) => s.windowOpen);
   const toggleLink = () => {
     useUi.getState().toggleLinkInput();
     pushToast({ kind: 'info', text: linkInput ? tr('shell.linkOff') : tr('shell.linkOn') });
@@ -84,6 +86,16 @@ export function ToolRow({ vertical }: { vertical: boolean }) {
         onClick={() => void toggleMonitorWindow()}
       >
         <Activity size={16} />
+      </button>
+      {/* 통합 로그 창 열기/닫기 — 닫을 때 묻지 않는다 (ui/merged-log.md §1, D188) */}
+      <button
+        className={`icon-btn${mergedLogOpen ? ' on' : ''}`}
+        title={mergedLogOpen ? tr('mlog.toolCloseTitle') : tr('mlog.toolOpenTitle')}
+        aria-label={tr('mlog.tool')}
+        aria-pressed={mergedLogOpen}
+        onClick={() => void toggleMergedLogWindow()}
+      >
+        <ScrollText size={16} />
       </button>
       {/* 도움말 (ui/help.md §1, D155) */}
       <button className="icon-btn" title={tr('help.title')} aria-label={tr('help.title')} onClick={() => useUi.getState().openHelp()}>

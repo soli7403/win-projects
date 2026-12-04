@@ -68,6 +68,7 @@ export const DEFAULT_SETTINGS: Settings = {
   licenseKey: '',
   domainNoticeDone: false,
   monitorIntervalSec: 5,
+  mergedLogMaxLines: 200000,
 };
 
 /** label 은 문구 키(D75) — 그릴 때 t() 로 바꾼다. */

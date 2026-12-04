@@ -22,7 +22,12 @@ export type EventName =
   | 'monitor.state'
   | 'monitor.sample'
   | 'monitor.window'
-  | 'monitor.dock';
+  | 'monitor.dock'
+  | 'mlog.state'
+  | 'mlog.window'
+  | 'mlog.dock'
+  | 'mlog.lines'
+  | 'mlog.focus';
 
 export type EventHandler = (...args: any[]) => void;
 
