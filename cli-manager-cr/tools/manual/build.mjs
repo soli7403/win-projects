@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import url from 'node:url';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 
 const LANG = process.argv[2] === 'en' ? 'en' : 'ko';
 const root = path.resolve(path.dirname(url.fileURLToPath(import.meta.url)), '..', '..');
@@ -20,13 +20,13 @@ const IMG_DIR = LANG === 'en' ? 'img-en' : 'img';
 const TEXT = {
   ko: {
     title: 'DariTerm 사용자 매뉴얼', sub: '멀티 프로토콜 터미널·SFTP 통합 클라이언트 — 상황별 동작 안내',
-    meta: '기준 버전: 1.2.0 (2026-11-28) · 게시자: YangHun Lee · 구성: 22개 영역 + 단축키 부록',
+    meta: '기준 버전: 1.3.0 (2026-12-04) · 게시자: YangHun Lee · 구성: 24개 영역 + 단축키 부록',
     note: '각 표는 "상황 → 하는 일 → 앱 동작" 순서입니다. 화면 그림의 서버 이름·주소 등 개인 정보는 흐리게 처리했습니다.',
     foot: '© 2026 YangHun Lee (kai). All rights reserved. · 업무용 라이선스 문의: soli97403@gmail.com',
   },
   en: {
     title: 'DariTerm User Manual', sub: 'Multi-protocol terminal and SFTP client — what happens in each situation',
-    meta: 'Version 1.2.0 (2026-11-28) · Publisher: YangHun Lee · 22 areas + shortcut appendix',
+    meta: 'Version 1.3.0 (2026-12-04) · Publisher: YangHun Lee · 24 areas + shortcut appendix',
     note: 'Each table reads "situation → what you do → what the app does". Screenshots use sample data.',
     foot: '© 2026 YangHun Lee (kai). All rights reserved. · Business license inquiries: soli97403@gmail.com',
   },
@@ -41,6 +41,8 @@ const CHAPTERS_EN = {
   8: { intro: 'Press Ctrl+Shift+S (or the top-right icon) to open the file panel: SFTP for SSH sessions, this PC\'s files for local terminals. Drag between tabs to copy server to server.', figs: [['fig6-sftp.png', 'Figure 6 · SFTP panel next to the terminal']] },
   10: { intro: 'Click Import in the sidebar to list PuTTY saved sessions, SecureCRT session folders and ~/.ssh/config. Passwords are not imported.', figs: [['fig7-import.png', 'Figure 7 · Import servers']] },
   13: { intro: 'Settings (gear icon, top left) are saved as soon as you change them.', figs: [['fig8-settings.png', 'Figure 8 · Settings (Appearance)']] },
+  23: { intro: 'Click the monitor icon in an SSH pane header to watch CPU, memory and disk in a separate window (up to 6 servers). It reads on a separate channel, so nothing is typed into your terminal.', figs: [['fig9-monitor.png', 'Figure 9 · Server monitoring window (sample data)']] },
+  24: { intro: 'Click the merged log icon in a pane header to show the output of up to 4 panes in one window, interleaved in the order it arrives, with the time received and the pane name on each line.', figs: [['fig10-merged-log.png', 'Figure 10 · Merged log window (sample data)']] },
 };
 
 // 장 머리에 넣을 안내 글과 그림(장 번호 → {intro, figs:[[파일, 캡션]]}).
@@ -53,6 +55,8 @@ const CHAPTERS_KO = {
   8: { intro: 'Ctrl+Shift+S(또는 오른쪽 위 아이콘)로 파일 창을 엽니다. SSH 세션은 SFTP, 로컬 터미널은 이 PC 의 파일이 보이며, 탭 사이로 끌어 놓아 서버 간 복사도 할 수 있습니다.', figs: [['fig6-sftp.png', '그림 6 · 로컬 파일 창과 SFTP 창 (개인 정보는 흐리게 처리)']] },
   10: { intro: '사이드바 [가져오기]를 누르면 PuTTY 저장 세션, SecureCRT 세션 폴더, ~/.ssh/config 를 찾아 목록으로 보여 줍니다. 비밀번호는 옮기지 않습니다.', figs: [['fig7-import.png', '그림 7 · 서버 가져오기 (세션 목록은 흐리게 처리)']] },
   13: { intro: '왼쪽 위 톱니바퀴로 여는 설정은 저장 버튼 없이 바꾸는 즉시 저장됩니다.', figs: [['fig8-settings.png', '그림 8 · 설정 (백업 구역)']] },
+  23: { intro: 'SSH 창 머리의 모니터 아이콘을 누르면 별도 창에서 CPU·메모리·디스크를 봅니다(최대 6대). 별개 채널로 읽으므로 터미널에는 아무것도 입력하지 않습니다.', figs: [['fig9-monitor.png', '그림 9 · 서버 모니터링 창 (예시 데이터)']] },
+  24: { intro: '창 머리의 통합 로그 아이콘을 누르면 최대 4개 창의 출력을 한 창에 받은 순서대로 섞어 보여 줍니다. 줄마다 받은 시각과 창 이름이 붙습니다.', figs: [['fig10-merged-log.png', '그림 10 · 통합 로그 창 (예시 데이터)']] },
 };
 const CHAPTERS = LANG === 'en' ? CHAPTERS_EN : CHAPTERS_KO;
 
@@ -140,6 +144,43 @@ ${body.join('\n')}
 fs.writeFileSync(htmlPath, html, 'utf8');
 
 const edge = ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Microsoft/Edge/Application/msedge.exe'].find((p) => fs.existsSync(p));
-execFileSync(edge, ['--headless=new', '--disable-gpu', '--no-pdf-header-footer', `--print-to-pdf=${pdfPath}`, url.pathToFileURL(htmlPath).href], { stdio: 'ignore' });
+// PDF 는 원격 디버깅(CDP) Page.printToPDF 로 만든다. Edge 158 에서 명령줄 --print-to-pdf 가 파일을 쓰지 않고 끝나는 일이 있었다(2026-12-04).
+// 임시 프로필을 따로 주어 떠 있는 Edge 와 섞이지 않게 하고, 끝나면 하위 프로세스까지 끈다.
+const prof = fs.mkdtempSync(path.join(process.env.TEMP || process.env.TMPDIR || '/tmp', 'dariterm-manual-'));
+const port = 9400 + Math.floor(Math.random() * 500); // 앞 실행의 Edge 가 끝나는 중일 수 있어 실행마다 다른 포트
+const proc = spawn(edge, ['--headless=new', '--disable-gpu', `--remote-debugging-port=${port}`, `--user-data-dir=${prof}`, 'about:blank'], { stdio: 'ignore' });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+try {
+  let page;
+  for (let n = 0; n < 75 && !page; n++) {
+    try { page = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((t) => t.type === 'page'); } catch {}
+    if (!page) await sleep(200);
+  }
+  if (!page) throw new Error('Edge 원격 디버깅에 붙지 못했다');
+  const ws = new WebSocket(page.webSocketDebuggerUrl);
+  await new Promise((r, j) => { ws.addEventListener('open', r); ws.addEventListener('error', j); });
+  let seq = 0;
+  const pending = new Map();
+  const waiters = [];
+  ws.addEventListener('message', (e) => {
+    const m = JSON.parse(e.data);
+    if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); }
+    if (m.method) for (const w of waiters.splice(0)) w(m);
+  });
+  const send = (method, params = {}) => new Promise((r) => { const k = ++seq; pending.set(k, r); ws.send(JSON.stringify({ id: k, method, params })); });
+  await send('Page.enable');
+  const loaded = new Promise((r) => { const w = (m) => (m.method === 'Page.loadEventFired' ? r() : waiters.push(w)); waiters.push(w); });
+  await send('Page.navigate', { url: url.pathToFileURL(htmlPath).href });
+  await loaded;
+  await sleep(500); // 그림 디코딩
+  const res = await send('Page.printToPDF', { printBackground: true, preferCSSPageSize: true, displayHeaderFooter: false });
+  if (!res.result?.data) throw new Error('printToPDF 실패: ' + JSON.stringify(res.error || res));
+  fs.writeFileSync(pdfPath, Buffer.from(res.result.data, 'base64'));
+  ws.close();
+} finally {
+  if (process.platform === 'win32') { try { execFileSync('taskkill', ['/PID', String(proc.pid), '/T', '/F'], { stdio: 'ignore' }); } catch {} } else proc.kill();
+  await sleep(500);
+  try { fs.rmSync(prof, { recursive: true, force: true }); } catch {}
+}
 console.log('html:', htmlPath);
 console.log('pdf :', pdfPath, fs.existsSync(pdfPath) ? fs.statSync(pdfPath).size : 'missing');

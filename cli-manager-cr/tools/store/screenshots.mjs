@@ -1,6 +1,7 @@
-// Microsoft Store 스크린샷 (D81): 개발 서버(가짜 데이터, frontend/src/ipc/fakeBackend.ts)를 Edge headless 로 열어 1920x1080(CSS 1280x720 x1.5) 7장을 찍는다.
+// Microsoft Store 스크린샷 (D81): 개발 서버(가짜 데이터, frontend/src/ipc/fakeBackend.ts)를 Edge headless 로 열어 1920x1080(CSS 1280x720 x1.5) 9장을 찍는다
+// (08 모니터링 창·09 통합 로그 창은 1.3.0 에 더함 — 가짜 백엔드의 촬영용 손잡이 __dtFakeMonHistoryMin·demo.mlogLines 를 쓴다).
 // 사용: (cd frontend && npx vite --port 5179) 를 띄운 뒤  node tools/store/screenshots.mjs http://localhost:5179/ docs/store/screenshots/en en   (ko 도 같게)
-import { spawn } from 'node:child_process';
+import { spawn, execFileSync } from 'node:child_process';
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -97,5 +98,66 @@ console.log('settings', await clickSel(`button[aria-label="${L['settings.title']
 await sleep(1200);
 await snap('07-settings.png');
 await esc(); await sleep(500);
+
+// 1.3.0: 별도 창 두 개(모니터링 D183·통합 로그 D188). 개발 서버에서는 창마다 가짜 백엔드가 따로라, 그 창에서 데모 세션을 열어 넣는다.
+const base = url.replace(/\/?$/, '/');
+const openDemo = (list) => `(async () => {
+  const { getBackend, initBackend } = await import('/src/ipc/backend.ts');
+  await initBackend();
+  const b = getBackend();
+  // 보조 창은 저장된 설정의 언어를 따르는데, 이 페이지의 가짜 저장소는 첫 실행 상태라 비어 있다 — 촬영 언어로 맞춘다.
+  const { useLang } = await import('/src/i18n/index.ts');
+  useLang.getState().setLang(${JSON.stringify(lang)});
+  const ids = [];
+  for (const a of ${JSON.stringify(list)}) ids.push((await b.invoke('session.open', [a])).id);
+  await new Promise((r) => setTimeout(r, 300));
+  window.__dtShot = { b, ids };
+  return ids.length;
+})()`;
+const demoHosts = [
+  { hostId: 'h-1' }, { hostId: 'h-2' }, { hostId: 'h-3' },
+  { adhoc: { host: 'api-prod-02' } }, { adhoc: { host: 'cache-01' } }, { adhoc: { host: 'batch-01' } },
+];
+
+await send('Page.navigate', { url: base + '?view=monitor' });
+await sleep(2500);
+console.log('monitor sessions', await ev(openDemo(demoHosts)));
+// 가짜 백엔드가 지난 20분 기록을 미리 채운다(__dtFakeMonHistoryMin). 디스크 값은 첫 표본 몇 초 뒤에 온다.
+await ev(`(async () => { window.__dtFakeMonHistoryMin = 20; for (const id of window.__dtShot.ids) await window.__dtShot.b.invoke('monitor.add', [id]); return true; })()`);
+await sleep(12000);
+await snap('08-monitor.png');
+
+await send('Page.navigate', { url: base + '?view=mergedlog' });
+await sleep(2500);
+console.log('mlog sessions', await ev(openDemo([{ hostId: 'h-1' }, { hostId: 'h-2' }, { hostId: 'h-3' }])));
+await ev(`(async () => { for (const id of window.__dtShot.ids) await window.__dtShot.b.invoke('mlog.add', [id]); return true; })()`);
+await sleep(500);
+// 줄은 시각을 정해 한 번에 보낸다(헤드리스 브라우저는 타이머를 늦춰 시각 간격이 1초로 벌어진다). 세 서버의 로그가 받은 순서대로 섞인다.
+await ev(`(async () => {
+  const [web, db, app] = window.__dtShot.ids;
+  const pad = (n, w = 2) => String(n).padStart(w, '0');
+  const now = Date.now();
+  const paths = ['/api/orders', '/api/orders/1042', '/healthz', '/api/cart', '/static/app.js', '/api/login', '/api/products?page=2'];
+  const codes = [200, 200, 200, 201, 304, 200, 404, 200, 502];
+  const rows = [];
+  let at = now - 46 * 180;
+  for (let i = 0; i < 46; i++) {
+    at += 60 + (i * 53) % 240;
+    const d = new Date(at);
+    const clock = pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds()) + '.' + pad(d.getMilliseconds(), 3);
+    const k = (i * 7) % 3;
+    let id, line;
+    if (k === 0) { id = web; line = '10.0.8.' + (20 + i % 9) + ' - - "GET ' + paths[i % paths.length] + ' HTTP/1.1" ' + codes[i % codes.length] + ' ' + (512 + i * 37) + ' ' + (3 + i * 7 % 40) + 'ms'; }
+    else if (k === 1) { id = app; line = clock + (i % 11 === 4 ? ' ERROR' : i % 7 === 3 ? ' WARN ' : ' INFO ') + ' order-service ' + (i % 11 === 4 ? 'payment gateway timeout after 3000ms (order=1042, retry=1)' : i % 7 === 3 ? 'slow query 1.8s on orders_by_user' : 'order ' + (1030 + i) + ' created, total=' + (i * 13 % 90 + 10) + '.00 USD'); }
+    else { id = db; line = clock + ' [21' + (40 + i % 9) + '] LOG:  ' + (i % 8 === 2 ? 'checkpoint complete: wrote 1840 buffers (11.2%)' : 'duration: ' + (i * 7 % 60 + 2) + '.' + (i % 9) + '31 ms  statement: SELECT * FROM orders WHERE user_id = ' + (100 + i)); }
+    rows.push([id, at, line]);
+  }
+  await window.__dtShot.b.invoke('demo.mlogLines', [rows]);
+  return rows.length;
+})()`);
+await sleep(1500);
+await snap('09-merged-log.png');
+
 ws.close();
-proc.kill();
+// proc.kill() 은 Edge 의 하위 프로세스를 남긴다(실행마다 십여 개) — Windows 에서는 프로세스 나무째 끈다.
+if (process.platform === 'win32') { try { execFileSync('taskkill', ['/PID', String(proc.pid), '/T', '/F'], { stdio: 'ignore' }); } catch {} } else proc.kill();

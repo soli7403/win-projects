@@ -118,6 +118,16 @@ export function createFakeBackend(): Backend {
   const monSamples = new Map<string, { t: number; cpu: number; mem: number }[]>();
   let monTimer: ReturnType<typeof setInterval> | undefined;
   let monWindowOpen = false;
+  // 표본은 칸마다 기준값 둘레를 오르내리는 흐름으로 만든다(화면·그림이 실제처럼 보이게). 가끔 CPU 가 튄다.
+  const monWalk = new Map<string, { cpu: number; mem: number; base: number }>();
+  const monNext = (sid: string, slot: number, t: number) => {
+    const w = monWalk.get(sid) ?? { cpu: 18 + slot * 9, mem: 38 + slot * 6, base: 18 + slot * 9 };
+    w.cpu += (w.base - w.cpu) * 0.12 + (Math.random() - 0.5) * 9 + (Math.random() < 0.03 ? 35 : 0);
+    w.cpu = Math.min(97, Math.max(2, w.cpu));
+    w.mem = Math.min(92, Math.max(15, w.mem + (Math.random() - 0.48) * 1.2));
+    monWalk.set(sid, w);
+    return { t, cpu: Math.round(w.cpu * 10) / 10, mem: Math.round(w.mem * 10) / 10 };
+  };
   // 통합 로그(D188) 흉내: 칸 목록만 관리하고, 받은 줄을 이름을 붙여 mlog.lines 로 돌려준다(가짜 백엔드엔 창이 하나라 그 창으로 간다).
   let mlogSlots: { sessionId: string; label: string; title: string; target: string; color?: string; env?: string; since: number }[] = [];
   let mlogOpen = false;
@@ -313,12 +323,19 @@ export function createFakeBackend(): Backend {
       monSlots.push({ slot, sessionId: sid, title: s.title, target: s.target, serverKey: key, state: 'running' });
       monSamples.set(sid, []);
       emit('monitor.state', monSlots);
+      // 화면 촬영 스크립트가 window.__dtFakeMonHistoryMin(분)을 정하면 그만큼 지난 기록을 5초 간격으로 미리 채운다(가짜 백엔드에서만).
+      const histMin = Number((globalThis as Record<string, unknown>).__dtFakeMonHistoryMin ?? 0);
+      for (let tPast = Date.now() - histMin * 60_000; histMin > 0 && tPast < Date.now(); tPast += 5000) {
+        const sample = monNext(sid, slot, tPast);
+        monSamples.get(sid)?.push(sample);
+        emit('monitor.sample', sid, sample);
+      }
       monWindowOpen = true;
       emit('monitor.window', { open: true });
       if (!monTimer) {
         monTimer = setInterval(() => {
           for (const m of monSlots) {
-            const sample: { t: number; cpu: number; mem: number; disk?: { mounts: { mount: string; pct: number; sizeKb: number; freeKb: number }[] } } = { t: Date.now(), cpu: Math.round(20 + 60 * Math.random()), mem: Math.round(40 + 20 * Math.random()) };
+            const sample: { t: number; cpu: number; mem: number; disk?: { mounts: { mount: string; pct: number; sizeKb: number; freeKb: number }[] } } = monNext(m.sessionId, m.slot, Date.now());
             // 디스크 용량 흉내: 칸마다 다른 사용률(보통·주황·빨강을 보이게)
             if ((monSamples.get(m.sessionId)?.length ?? 0) % 10 === 0) {
               const top = [58, 84, 93][m.slot % 3];
@@ -398,6 +415,18 @@ export function createFakeBackend(): Backend {
     'mlog.saveChunk': () => undefined,
     'mlog.saveEnd': () => null,
     'app.heartbeat': () => undefined,
+    // 화면 촬영용(스토어 스크린샷·설명서 그림): 세션이 서버에서 출력을 받은 것처럼 흘려 넣는다 — 터미널과 통합 로그에 함께 간다.
+    // 가짜 백엔드에만 있다(실제 앱에는 이 채널이 없다).
+    'demo.sessionData': ([id, text]) => {
+      emit('session.data', String(id), String(text ?? ''));
+      return undefined;
+    },
+    // 화면 촬영용: 통합 로그 창에 줄을 시각을 정해 보낸다([세션 id, 시각(ms), 글] 목록 — 이름은 칸에서 찾는다). 가짜 백엔드에만 있다.
+    'demo.mlogLines': ([list]) => {
+      const rows = (Array.isArray(list) ? list : []) as [string, number, string][];
+      mlogSend(rows.map(([sid, at, text]) => [sid, at, text, '', mlogSlots.find((m) => m.sessionId === sid)?.label ?? sid]));
+      return undefined;
+    },
     // 서버 OS 읽기(D178) 흉내: 지금 창에 명령과 결과를 보이고, 저장된 서버면 서버 항목의 os 에 저장한다.
     'session.readOs': ([id]) => {
       const s = sessions.get(String(id));

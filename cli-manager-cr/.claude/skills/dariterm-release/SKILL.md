@@ -29,7 +29,7 @@ description: >-
 ### 1. 검증 (빌드 전에 전부 통과해야 한다)
 
 ```bash
-go vet ./... && GOOS=linux go vet ./...
+go vet ./... && GOOS=linux go vet -tags purego ./...   # Wails v3 는 linux 에서 CGO 나 purego 가 필요하다(빌드 가드)
 go test -race ./...
 (cd frontend && npx tsc --noEmit && npm test)
 go run ./tools/notices        # 의존성이 바뀌었으면. 개발용 의존성(playwright-core 등)은 고지에 안 들어간다
@@ -71,6 +71,7 @@ Select-String ..\msix-layout\AppxManifest.xml -Pattern 'Version="x.y.z.0"'      
 | `docs/decisions.md` | 결정 한 줄(버전 이유, 패키지 해시, 같은 번호 재빌드면 그 까닭) |
 | `CLAUDE.md` (프로젝트) | 문서 인덱스의 `docs/releases/` 줄을 최신 버전으로 |
 | 설명서·매뉴얼 | 기능이 바뀌었으면 `docs/manual/user-guide.{ko,en}.md`, `docs/scenarios{,.en}.md` 를 고치고 `tools/manual/build.mjs` 의 기준 버전·영역 수를 맞춘 뒤 `node tools/manual/build.mjs ko` / `en` 으로 HTML·PDF 다시 만들기 |
+| 화면 | 화면이 바뀌었으면 다시 찍는다. 스토어: vite 개발 서버(`cd frontend && npx vite --port 5179`)를 띄우고 `node tools/store/screenshots.mjs http://localhost:5179/ docs/store/screenshots/<en|ko> <en|ko>` (9장, 08·09 는 가짜 백엔드의 촬영용 손잡이를 쓴다 — `fakeBackend.ts` 를 고쳤으면 **vite 를 다시 띄운다**, 안 그러면 보조 창이 빈 화면). 도움말: `npm run help:capture`. 매뉴얼 그림 9·10 은 스토어 08·09 를 복사 |
 | 도움말 | 새 기능은 `locales/help/{ko,en}.md` 주제(id 는 두 언어 같게). 주제 수를 세는 시험(`HelpDialog.test.tsx`)도 맞춘다 |
 
 스토어 문구 글자 수 세기(wc 는 바이트를 센다 — 쓰지 않는다):
@@ -118,4 +119,5 @@ Partner Center 는 사용자가 한다. 알려 줄 것:
 - 스토어 MSIX 는 서명하지 않는다(스토어가 서명). 직접 설치하지 않는다. MSIX 는 릴리스 저장소에 올리지 않는다(소스·비밀값도).
 - XMODEM 등 기능 설명을 스토어 문구에 넣을 때 다른 제품 이름(PuTTY·SecureCRT·Xshell)은 **검색어**에 넣지 않는다(설명 본문은 가능).
 - 릴리스 페이지의 Delete 버튼 등 확인 창을 띄우는 요소는 누르지 않는다(확장이 멈춘다).
+- 촬영·매뉴얼 스크립트가 끝난 뒤 헤드리스 Edge 가 남았는지 본다: `Get-CimInstance Win32_Process -Filter "name='msedge.exe'" | ? CommandLine -match 'dariterm-shot|dariterm-manual'` (사용자의 Edge 는 건드리지 않는다).
 - 설명서(user-guide·scenarios)는 쉽게 뒤처진다 — 버전마다 "이 설명서는 버전 … 기준" 줄과 build.mjs 의 기준 버전을 확인한다.
