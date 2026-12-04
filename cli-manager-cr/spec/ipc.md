@@ -13,7 +13,7 @@
 | `TermResize(sessionId, cols, rows)` | | 터미널 크기. 응답 없음 |
 | `Reply(requestId, valueJson)` | | 백엔드가 낸 질문(`ui.request`)에 대한 답. 응답 없음 |
 
-**프런트에서 부르는 방법(Wails v3 규약, 2026-12-03 D182 — 처음에는 v2 의 `window.go.main.App`·`window.runtime.EventsOn`)**: 위 4개 메서드는 Go 의 `main` 패키지에 있는 구조체 `App` 을 서비스로 등록하며, 프런트는 `@wailsio/runtime` 의 `Call.ByName("main.App.Invoke", …)`(TermInput·TermResize·Reply 도 같은 이름 규칙)로 부른다. 실제 앱 안인지는 Wails 가 창마다 넣는 전역 `window._wails.invoke` 로 안다(없으면 가짜 백엔드). 이벤트 구독은 `Events.On(이름, 콜백)` 이고 구독 해제 함수를 돌려준다. **백엔드는 이벤트 값들을 언제나 배열 하나로 싣고**(`app.Event.Emit(이름, [값…])`), 프런트 어댑터가 그 배열을 펼쳐 콜백 인자로 준다 — 화면 코드는 값이 여러 개인 이벤트를 인자 따로따로 받는다: `session.data` 는 `(세션 id, 텍스트)`, `vault.changed` 는 `(불리언)`, `monitor.sample` 은 `(세션 id, 표본)`, 나머지는 §4 표의 값 하나(객체)를 첫 인자로 받는다. 값이 없는 이벤트(`store.changed`)는 인자 없음. 창은 본창(`main`)과 모니터 창(`monitor`, 같은 화면 코드를 `?view=monitor` 로 엶) 둘이고 이벤트는 두 창 모두에 간다.
+**프런트에서 부르는 방법(Wails v3 규약, 2026-12-03 D182 — 처음에는 v2 의 `window.go.main.App`·`window.runtime.EventsOn`)**: 위 4개 메서드는 Go 의 `main` 패키지에 있는 구조체 `App` 을 서비스로 등록하며, 프런트는 `@wailsio/runtime` 의 `Call.ByName("main.App.Invoke", …)`(TermInput·TermResize·Reply 도 같은 이름 규칙)로 부른다. 실제 앱 안인지는 Wails 가 창마다 넣는 전역 `window._wails.invoke` 로 안다(없으면 가짜 백엔드). 이벤트 구독은 `Events.On(이름, 콜백)` 이고 구독 해제 함수를 돌려준다. **백엔드는 이벤트 값들을 언제나 배열 하나로 싣고**(`app.Event.Emit(이름, [값…])`), 프런트 어댑터가 그 배열을 펼쳐 콜백 인자로 준다 — 화면 코드는 값이 여러 개인 이벤트를 인자 따로따로 받는다: `session.data` 는 `(세션 id, 텍스트)`, `vault.changed` 는 `(불리언)`, `monitor.sample` 은 `(세션 id, 표본)`, 나머지는 §4 표의 값 하나(객체)를 첫 인자로 받는다. 값이 없는 이벤트(`store.changed`)는 인자 없음. 창은 본창(`main`)·모니터 창(`monitor`, 같은 화면 코드를 `?view=monitor` 로 엶)·통합 로그 창(`mergedlog`, `?view=mergedlog`, 2026-12-04 D188) 셋이고 이벤트는 모든 창에 간다. **예외: `mlog.lines` 는 통합 로그 창에만** 간다(Wails v3 의 창 하나에만 보내는 기능). 통합 로그의 줄은 백엔드가 세션 출력을 읽는 즉시 만든다 — 본창은 줄을 보내지 않는다(D190).
 
 백엔드→프런트는 Wails **이벤트**로 보낸다(§4).
 
@@ -88,7 +88,17 @@
 | `monitor.remove` | 세션 id | (D183) 없음. 그 칸을 멈추고 비운다 |
 | `monitor.window` | `"open"` \| `"close"` \| `"status"` | (D183) `{open, count}` — close 는 모든 모니터링을 멈추고 창을 닫는다(묻는 것은 화면이 먼저) |
 | `monitor.export` | 세션 id | (D183) 저장한 경로 또는 null(취소). 그 칸의 표본을 .xlsx 로(behavior/monitor.md §5) |
-| `app.heartbeat` | | (D183) 없음. 본창 화면이 2초마다 보내는 "살아 있음" 신호(behavior/monitor.md §4) |
+| `app.heartbeat` | | (D183) 없음. 본창 화면이 2초마다 보내는 "살아 있음" 신호(behavior/monitor.md §4). 통합 로그 창도 같은 신호로 닫는다(D188) |
+| `mlog.list` | | (2026-12-04, D188) `{slots: [{sessionId, label, title, target, color?, env?, since}], max: 4, recording, recError?, dock}` — 통합 로그 창이 열릴 때. `recording` 은 파일로 계속 쓰는 경로(아니면 "") (behavior/merged-log.md) |
+| `mlog.add` | 세션 id | (D188) `{ok}` 또는 `{full: true}`(4개 참) 또는 `{already: true}`. 넣기 전에 통합 로그 창을 띄운다. 연결되지 않은 세션은 오류 "연결된 뒤 통합 로그에 넣을 수 있습니다" |
+| `mlog.remove` | 세션 id | (D188) 없음. 칸을 빼고 `end` 표시 줄 |
+| `mlog.ack` | 묶음 번호 | (D188) 없음. 통합 로그 창이 `mlog.lines` 묶음을 처리했다는 알림(처리 안 된 묶음이 100개면 줄을 버리고 센다, D190) |
+| `mlog.window` | `"open"` \| `"close"` \| `"status"` | (D188) `{open, count}` — close 는 모든 칸을 빼고(표시 줄 없음) 창을 닫는다. 묻지 않는다 |
+| `mlog.focus` | 세션 id | (D188) 세션이 있으면 `true` — 본창을 앞으로 하고 `mlog.focus` 이벤트. 없으면 `false` |
+| `mlog.record` | `"start"` \| `"stop"` | (D188) start: 저장 대화상자 → 그 파일에 받는 모든 줄을 이어 쓰기, 결과는 경로(취소면 ""). stop: "" |
+| `mlog.saveBegin` | | (D188) 저장 대화상자 → 파일을 만들고 이어 쓰기 표(`save-N`), 취소면 null |
+| `mlog.saveChunk` | 표, 글 | (D188) 없음. 화면이 5000줄씩 만든 글(`YYYY-MM-DD HH:MM:SS.mmm  이름  글` 줄들, 줄 끝 LF)을 이어 쓴다 |
+| `mlog.saveEnd` | 표, 취소? | (D188) 저장한 경로. 취소(true)면 파일을 지우고 null |
 | `app.notify` | 제목, 본문 | `boolean` — OS 알림(Windows 알림 센터)을 띄웠으면 true, 띄울 수 없는 환경이면 false, 실패하면 오류. 처음 부를 때 한 번 알림 준비를 한다. 출력 트리거가 앱 창에 포커스가 없을 때 쓴다 (behavior/terminal.md §10, 2026-11-27 D145) |
 
 ### SFTP·붙여넣기
@@ -170,4 +180,9 @@
 | `monitor.sample` | 세션 id, `{t, cpu, mem, disk?}` (D183 · `disk` = `{mounts: [{mount, pct, sizeKb, freeKb}]}` 사용률 높은 순, df 를 읽은 표본(약 1분마다)에만 D186) | 칸마다 표본 하나를 받을 때(주기마다) |
 | `monitor.window` | `{open}` (D183) | 모니터 창이 열리고 닫힐 때(본창 위쪽 아이콘의 켜진 모양) |
 | `monitor.dock` | `{side}` — `left`·`right`·`top`·`bottom`, 떠 있으면 빈 문자열 (D184) | 모니터 창이 본창에 붙거나 떨어질 때(칸 배치, ui/monitor.md §3). `monitor.list` 의 `dock` 도 같은 값 |
+| `mlog.state` | `mlog.list` 의 모양에서 `dock` 뺀 것 (2026-12-04, D188) | 칸을 넣고 뺄 때, 파일로 계속 쓰기를 시작·멈추거나 오류로 멈출 때 |
+| `mlog.window` | `{open}` (D188) | 통합 로그 창이 열리고 닫힐 때(본창 위쪽 아이콘의 켜진 모양) |
+| `mlog.dock` | `{side}` (D189) | 통합 로그 창이 본창에 붙거나 떨어질 때 |
+| `mlog.lines` | `{seq, lines: [[세션 id, 시각, 글, 종류, 이름], …]}` (D188) — 종류가 있으면 표시 줄(start·end·closed·down·up·alt·skip, 글은 화면 언어 문구) | **통합 로그 창에만**. 백엔드가 세션 출력을 읽어 만든 줄을 큐에 모아 20ms 안에(D190 — 처음 판 D188 은 본창이 150ms 마다 보낸 `mlog.push` 를 받을 때마다. `mlog.push` 는 없앴다). 처리 알림이 밀리면 버리고 다음 묶음 앞에 skip |
+| `mlog.focus` | `{sessionId}` (D188) | 통합 로그 창에서 줄을 두 번 누를 때 — 본창이 그 세션의 탭·칸을 고른다 |
 | `update.available` | `{version, url, announce, store?}` | 새 버전 발견(announce 는 처음 발견했거나 수동 확인일 때 true. store 는 Microsoft Store 에서 찾았을 때만 true 로 붙는다) |

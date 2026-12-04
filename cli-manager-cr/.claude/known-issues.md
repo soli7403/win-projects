@@ -14,6 +14,18 @@
 
 ## ✔️ RESOLVED
 
+### KI-016: 부하가 큰 PC 에서 `go test -race ./...` 의 시험 3개가 가끔 실패함
+- **Status**: resolved
+- **Severity**: low (시험이 흔들림 — 앱 동작 영향은 앱 종료 때 전송량 보고 한 번 정도)
+- **Module**: internal/session (traffic.go `StopTraffic`, traffic_test.go), internal/monitor (wincmd_windows_test.go), internal/app (*_test.go 의 `NewService`, channels_monitor_test.go)
+- **Trigger areas**: vitest·빌드와 `go test ./...` 를 동시에 돌릴 때, 세션 전송량 보고·Windows 모니터 명령·본창 신호 감시를 고칠 때, app 시험에서 `NewService` 를 새로 쓸 때
+- **증상**: (2026-12-04, CPU 100%·메모리 98% 상태) ① `TestStartTrafficEmitsAndStops` — `멈춘 뒤에는 보내지 않아야 함: 1 → 2` ② `TestWindowsCommandValuesAndExit` — `memory 98.1 vs 93.4` ③ `TestMonitorHeartbeatWatchdog` — `closed while heartbeats were arriving`. 한가할 때 다시 돌리면 전부 통과.
+- **원인**: ① `StopTraffic` 이 `chStop` 을 닫기만 하고 보고 고루틴이 끝나길 기다리지 않았다 — 보내던 보고가 멈춘 뒤에 끝났다. ② 모니터 명령의 메모리 값을 그 뒤 한 순간의 비교 값과만 견줘, 그 사이 메모리가 움직이면 허용 오차를 넘었다. ③ app 시험 6개 파일(8곳)이 `NewService` 를 닫지 않아 본창 신호 감시 고루틴(한계 30초)이 남았고, 이 고루틴들이 **전역 가짜 모니터 호스트**를 보므로 패키지 실행이 30초를 넘으면(부하 때) 다른 시험이 연 창을 "신호 끊김"으로 닫았다. 운영에서는 Service 가 하나라 ③ 은 해당 없음.
+- **대처**: 아래 수정으로 해결. app 시험에서 `NewService` 를 쓰면 `t.Cleanup(func() { _ = pService.Close() })` 를 붙인다.
+- **History**:
+  - 2026-12-04: 발견 — 2026-12-04-1 통합 로그 계획서 적용 뒤 vitest·build.ps1 과 동시에 `go test -race ./...` 를 돌렸을 때(①② 는 그 패치가 건드리지 않은 코드, ③ 은 수정 뒤 부하 재시험에서 나옴)
+  - 2026-12-04: resolved — ① `trafficLoop.chDone` + `StopTraffic` 이 고루틴 종료를 최대 2초 기다림, 회귀 시험 `TestStopTrafficWaitsForInFlightReport`(느린 emit 중 멈춤 — 고치기 전 코드에서 실패 확인) ② 표본 앞·뒤 비교 값 범위 ±3 으로 판정 ③ 닫지 않던 `NewService` 8곳에 `t.Cleanup(Close)`, 감시 시험 한계 300ms → 1초. vitest 를 함께 돌린 부하 상태에서 `go test -race ./...` 22 패키지 전부 통과(app 120초), 전송량 시험 20회 반복 통과
+
 ### KI-013: 클립보드 시험이 `go test -race ./...` 전체 실행에서 가끔 실패함
 - **Status**: resolved
 - **Severity**: low (시험이 흔들림 — 조사해 보니 앱의 붙여넣기도 복사 직후 가끔 빈 결과가 날 수 있었다)

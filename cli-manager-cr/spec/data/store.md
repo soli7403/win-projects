@@ -120,6 +120,7 @@
 | syncAuto | true | 자동 동기화 |
 | osc52Copy | true | 원격의 OSC 52 클립보드 쓰기 허용 |
 | monitorIntervalSec | 5 | 서버 모니터링 주기(초, 1~60) ([../behavior/monitor.md](../behavior/monitor.md), 2026-12-03 D183) |
+| mergedLogMaxLines | 200000 | 통합 로그 창이 메모리에 두는 최근 줄 수(50000~1000000) ([../behavior/merged-log.md](../behavior/merged-log.md), 2026-12-04 D188) |
 | sidebarWidth | 260 | px |
 | favoritesCollapsed | false | 사이드바 "즐겨찾기" 구역을 접어 두었는지 ([../ui/sidebar.md](../ui/sidebar.md) §3, D131) |
 | recentCollapsed | false | 사이드바 "최근 사용" 구역을 접어 두었는지 (같은 곳) |

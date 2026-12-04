@@ -334,6 +334,25 @@ Watch **CPU and memory usage** of servers connected over SSH (Linux, macOS, Free
 - Nothing is typed into the terminal while reading — it uses a separate channel on the connection, so servers that allow only one channel (MaxSessions 1) cannot be monitored. The server OS is detected automatically and read with commands for that OS — Linux, macOS, FreeBSD and Windows (OpenSSH server) only.
 - Closing a monitored pane asks first and stops its monitor. Closing the DariTerm main window also closes the monitor window.
 
+## Merged log {#merged-log}
+
+See the output of several session windows **merged into one window in time order**. Use it when you `tail -F` logs on several servers and want to see what another server did right before an error. Up to 4 windows.
+
+- Click the **merged log icon** (a scroll) in a session window header to add that window's output and open the merged log window. Click it again to remove it at once. When 4 are in, you only get a notice.
+- Works for SSH, Telnet, serial and local terminals. DariTerm sends nothing to the server — it **copies what the terminal shows**, so any command you run in the terminal works: `sudo tail -F …`, `journalctl -f`, `docker logs -f`, `kubectl logs -f`. Keep using and typing in the terminal as usual. Command lines you type yourself (prompt, `^C`) do not show up in the merged log — only their output does.
+- The same icon in the top-left icon row opens and closes the merged log window. Closing it removes everything without asking, and the received lines are gone.
+- Lines are merged one by one as they arrive from the servers. If they come in bursts, the server is sending them in bursts — for example, where `tail -F` checks the file once a second, use `tail -F -s 0.1 <file>` to check more often.
+- Each line shows the **time it arrived** (this PC, milliseconds) and the **window name** (session color). Two windows on the same server get `web-01 (2)`. Colors (ANSI) are removed; your keyword highlight rules still apply.
+- **Session list** at the top: one pill per window.
+  - Click a name to **highlight only that window's lines** and dim the rest. Click again to clear.
+  - Right-click > [Hide] / [Show only this session] filters the view only (lines keep coming). When something is hidden, [Show all] in the notice bar restores it.
+  - ✕ removes the window at once. Lines already received stay, with a `— name removed —` mark.
+- **Tool row**: filter (case-insensitive, `.*` for regular expressions, [Exclude] drops matching lines) · [Pause] (freezes the view only) · [Clear] · [Save] (the lines now shown, to a file) · [Keep writing to a file] (every line from now on is appended to the file you pick).
+- Scrolling up stops following and shows a `n new lines ↓` button. **Double-click** a line to jump to its session window.
+- Disconnects and reconnects add a mark line. While a full-screen program such as vim or less runs, its screen is skipped and one mark line is left.
+- Only the latest **200,000 lines** are kept in memory (Settings > Connection > **Merged log lines kept**, 50,000–1,000,000); older lines go first. If output is so heavy that the window falls behind, a `— n lines skipped —` mark appears (the terminals do not slow down).
+- The merged log window **snaps to the main window edges** like the monitor window, but not to the side the monitor window already uses. When the app locks, the lines are hidden.
+
 ## Importing from other apps {#import}
 
 **[Import]** in the sidebar. Check what you want and click [Import n].
@@ -394,7 +413,7 @@ Settings (the gear) are saved as soon as you change them.
 | Shortcuts | Key per command, use shortcuts |
 | Output rules | Keyword highlighting, output triggers, Windows notifications |
 | File transfer | Server folder for uploaded images, upload cleanup, temp folder for server-to-server copy, ZMODEM |
-| Connection | Reconnect when disconnected, restore last layout, server monitor interval |
+| Connection | Reconnect when disconnected, restore last layout, server monitor interval, merged log lines kept |
 | Logs | Output log and its options |
 | git sync / Security / Backup / About | Sync; auto lock, Windows sign-in, saved accounts; backup; version, license, update check |
 

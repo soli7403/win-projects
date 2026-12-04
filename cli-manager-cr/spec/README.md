@@ -33,6 +33,8 @@
 | behavior/ssh-keys.md | SSH 키 만들기(Ed25519·RSA)·공개 키 보기·열린 연결로 서버 authorized_keys 에 등록 (2026-11-28, D162) | ready |
 | behavior/monitor.md | 서버 모니터링: SSH 별개 exec 채널의 셸 반복문으로 CPU·메모리를 주기(1~60초)마다 읽기, 최대 6대, 1시간 보관, 상태·다시 시도, 모니터 창과 본창(신호 감시), Excel 내보내기 (2026-12-03, D183) | ready |
 | ui/monitor.md | 본창의 모니터 아이콘(위쪽·창 머리글)·닫기 확인과 별도 모니터 창(6칸 꺾은선·툴팁) (2026-12-03, D183) | ready |
+| behavior/merged-log.md | 통합 로그: 세션 창 최대 4개의 출력을 줄로 나눠 받은 순서대로 한 창에, 표시 줄, 150ms 묶음·처리 알림·건너뜀, 보관 줄 수, 저장·파일로 계속 쓰기, 잠금 (2026-12-04, D188) | ready |
+| ui/merged-log.md | 통합 로그 아이콘(위쪽·세션 창 머리)과 통합 로그 창(세션 목록 알약·강조·숨기기·✕, 필터·일시 정지·저장, 가상 스크롤 줄 목록), 표시 줄 문구, 자석(같은 쪽 막힘) (2026-12-04, D188·D189) | ready |
 | behavior/serial-tools.md | 시리얼 칸의 HEX 보기·HEX 보내기·XMODEM(체크섬·CRC·1K) 보내기·받기 (2026-11-28, D163·D164) | ready |
 | behavior/license.md | 사용 용도(개인/업무 30일 평가), 회사 PC 안내, 시작 알림, 업무용 라이선스 키 형식·확인 (D78) | ready |
 | behavior/i18n.md | 10개 언어, 첫 실행 언어 선택, OS 언어 맞추기, 언어 파일(locales/*.json), 즉시 바꾸기 (D75) | ready |
