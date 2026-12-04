@@ -11,6 +11,7 @@
 | 05 | [05_build-toolchain.md](./05_build-toolchain.md) | 빌드 도구 Go · Wails CLI · Node.js 버전과 의존성 올리는 법 | Go 1.27.4 · Wails v2.17.1 (2026-11-25) |
 | 06 | [06_gcc-race.md](./06_gcc-race.md) | C 컴파일러 gcc — `go test -race` 용(앱 빌드에는 필요 없음) | 설치됨 16.2.0 (2026-11-27, 이 저장소의 주 PC 는 16.1.0 이 이미 있었음) |
 | 07 | [07_claude-code-cli.md](./07_claude-code-cli.md) | Claude Code CLI(`claude`) — PowerShell·로컬 탭에서 직접 사용(앱 빌드에는 필요 없음) | 설치됨 2.1.334 (2026-12-03), 로그인은 사용자 |
+| 08 | [08_jq-harness-hooks.md](./08_jq-harness-hooks.md) | jq — 저장소 Claude Code hook(명령 기록·결함 리뷰·설계 추적 알림)용(앱 빌드에는 필요 없음) | 설치됨 1.8.2 (2026-12-04) |
 
 ## 패키지 목록
 
@@ -24,6 +25,7 @@
 | go install | `github.com/wailsapp/wails/v2/cmd/wails` | v2.17.1 | (2026-12-03 부터 쓰지 않음 — Wails v3 는 `tools/build.ps1`, D182) | 05 |
 | winget | `BrechtSanders.WinLibs.POSIX.UCRT` | 16.2.0-14.0.0-r3 | MinGW-w64 gcc — `go test -race` 의 cgo | 06 |
 | 설치 스크립트 | Claude Code (`https://claude.ai/install.ps1`) | 2.1.334 (자동 업데이트) | `claude` CLI | 07 |
+| winget | `jqlang.jq` | 1.8.2 | Claude Code hook 의 JSON 읽기·쓰기 | 08 |
 
 ## 스크립트
 
@@ -41,3 +43,4 @@
 | 2026-11-25 | Go 1.26.2 → 1.27.4 (winget), Wails CLI v2.10.2 → v2.17.1 (go install), 빌드 도구 문서 05 추가 (D124-1) |
 | 2026-11-27 | MinGW-w64 gcc 16.2.0 설치(winget WinLibs), `go test -race ./...` 가 돌게 됨 — 문서 06. 이 저장소의 주 PC(E:\work)에는 16.1.0-r4 가 이미 있어 설치하지 않고 기록·스크립트만 반영. `CGO_ENABLED` 기본값이 1 로 바뀜(앱 의존성에 cgo 없음, 배포 빌드 영향 없음) |
 | 2026-12-03 | Claude Code CLI 2.1.334 설치(공식 설치 스크립트, 사용자 범위 `%USERPROFILE%\.local\bin`) — 문서 07. 앱 빌드와는 관계없음, 로그인은 사용자가 `claude` 를 실행해 직접 |
+| 2026-12-04 | jq 1.8.2 설치(winget, 사용자 범위) — 문서 08. 하네스 최종판 적용의 선행 도구. 없어서 hook `cmdhist.sh`·`review-reminder.sh` 가 그동안 동작하지 않았음 |

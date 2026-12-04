@@ -32,4 +32,6 @@ if (Test-Path $msstore) {
 # Claude Code CLI (07_claude-code-cli.md) - optional, not needed for builds: INFO only
 $claudeExe = Join-Path $env:USERPROFILE '.local\bin\claude.exe'
 Write-Host ("[INFO] Claude Code CLI  " + $(if (Test-Path $claudeExe) { (& $claudeExe --version) } else { 'not installed (optional, 07_claude-code-cli.md)' }))
+# jq for Claude Code hooks (08_jq-harness-hooks.md) - not needed for builds: INFO only
+Write-Host ("[INFO] jq (hooks)  " + $(if (Get-Command jq -ErrorAction SilentlyContinue) { (jq --version) } else { 'not installed (hooks do nothing, 08_jq-harness-hooks.md)' }))
 if (-not $ok) { exit 1 }
