@@ -8,6 +8,6 @@
   "hooks": {
     "UserPromptSubmit": [{"matcher":"","hooks":[{"type":"command","command":"bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/cmdhist.sh\" pre"}]}],
     "Stop": [{"matcher":"","hooks":[{"type":"command","command":"bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/cmdhist.sh\" post"}]}],
-    "PostToolUse": [{"matcher":"Edit|Write|MultiEdit","hooks":[{"type":"command","command":"bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/review-reminder.sh\" 2>/dev/null || true"}]}]
+    "PostToolUse": [{"matcher":"Edit|Write|MultiEdit","hooks":[{"type":"command","command":"bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/review-reminder.sh\" 2>/dev/null || true"},{"type":"command","command":"bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/spec-reminder.sh\" 2>/dev/null || true"}]}]
   }
 }
