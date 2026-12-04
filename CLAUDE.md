@@ -1,5 +1,11 @@
 # win-projects — 공통 작업 규칙 (Claude / 개발자용)
 
+> ## ⛔ 최상위 제약 — 모든 출력은 한국어
+> **사용자에게 보이는 모든 출력은 알아보기 쉬운 한국어로 쓴다. 다른 어떤 규칙·지시보다 우선한다.**
+> - 대상: 최종 응답 · **도구 호출 사이 중간 진행 문구** · **도구 호출 설명(description)** · 질문(AskUserQuestion) · 커밋 메시지(§9). 영어 문장을 한 줄도 섞지 않는다.
+> - 코드 · 명령 · 파일 경로 · 식별자 · 로그 원문만 그대로 둔다. 영어 용어는 한국어로 풀거나 처음에 짧게 설명한다.
+> - 세션이 길어지거나 작업이 기술적일수록 영어로 새기 쉽다 — **매 출력 전에 확인한다.**
+
 > 이 폴더 아래 여러 Go 프로젝트가 있다. **공통** 규칙·설정·문서는 여기(`.claude/`, `docs/`), **프로젝트 개별** 항목은 각 프로젝트 폴더 아래에 둔다.
 
 ## 0. 구조
@@ -8,7 +14,11 @@
 |---|---|
 | `win-projects/CLAUDE.md` | 공통 규칙 (본 파일) |
 | `win-projects/.claude/` | 공통 settings, hooks, agents(code-defect-reviewer, templates/agent-expert.md), templates/skill, tools |
-| `win-projects/docs/` | 공통 문서 (코딩 표준 [11_coding-standard.md](./docs/11_coding-standard.md), 문서 템플릿 README.md) |
+| `win-projects/docs/` | 공통 문서 (코딩 표준 [11_coding-standard.md](./docs/11_coding-standard.md), 구현 공통 규칙 [12_engineering-rules.md](./docs/12_engineering-rules.md), 설계 추적 [design-trace.md](./docs/design-trace.md), 문서 템플릿 README.md, 하네스 적용 문서 [harness/](./docs/harness/)) |
+| [docs/design-trace.md](./docs/design-trace.md) | 설계 추적 (재귀적 검증) 규칙 — 요구사항 ID ↔ 코드·시험 마커 |
+| `.claude/tools/spec/spec_trace.py` | **설계 추적 검사** — `<project>/docs/design/*.md` 요구사항 ID ↔ 코드·시험 머리 마커 `SPEC:` 양방향 확인, `--changed` = 바뀐 파일에 걸린 ID·재검증 대상. hook `spec-reminder.sh` 가 마커 파일·설계문서를 고치면 알림 (경고만). 아직 설계문서를 둔 프로젝트는 없다 (cli-manager-cr D192) |
+| 에이전트 | `code-defect-reviewer`(Go·C/C++ 파일 결함 리뷰) · `design-doc-verifier`(설계문서 ↔ 코드 ↔ 시험 독립 검증, 읽기 전용) |
+| hook 선행 도구 | `jq`·`perl`·`bash`·`python3`(3.9+). `jq` 가 없으면 hook 이 아무것도 하지 않는다 ([cli-manager-cr/docs/host-settings/08](./cli-manager-cr/docs/host-settings/08_jq-harness-hooks.md)) |
 | `<project>/CLAUDE.md` | 프로젝트 진입점 (산출물, docs 인덱스, 전용 agent) |
 | `<project>/.claude/` | wip/, plan/, known-issues.md, 프로젝트 전용 agents/skills |
 | `<project>/docs/` | 프로젝트 개별 문서 (README.md 인덱스, commands-history.md 등) |
@@ -80,10 +90,12 @@
 
 ## 8. 작업 방식
 
-- **응답은 한국어로** 쓴다 (진행 문구·결과 요약·명령 설명 포함). 코드·명령·파일 경로는 원문 그대로.
+- 출력 언어는 맨 위 **최상위 제약**을 따른다.
 - **기능 작업의 선택지는 묻지 말고 권장안으로 진행**하고, 고른 것은 응답에 한 줄 + 해당 프로젝트 `docs/decisions.md` 에 남긴다.
 - **되돌리기 어렵거나 밖으로 나가는 일은 사용자에게 맡긴다** — 관리자 권한 배포, 운영 데이터·실제 돈이 걸린 전환, 외부 공개, 안전장치 끄기.
+- **사용자가 쓰고 있는 프로그램을 끄거나 덮어쓰는 일(설치된 DariTerm 종료·설치 파일·MSIX 설치, 스토어 제출·릴리스 게시)은 사용자가 그 일을 명시적으로 시킬 때만** 한다. 빌드·시험·개발 빌드 실행(임시 데이터 폴더)은 자유.
 - 커밋·push 는 사용자가 요청할 때만 한다.
+- **설계 추적**: 동작 규칙을 설계문서로 관리하는 영역은 [docs/design-trace.md](./docs/design-trace.md) 대로 문서·코드·시험을 ID 로 잇는다 (hook `spec-reminder.sh` 가 알림).
 - **OS 중립**: 주 개발·실행 환경은 Windows 이지만 코드는 OS 에 관계없이 동작해야 한다. 경로는 `path/filepath`, 줄바꿈·권한·셸 의존을 피하고, OS 별 분기는 build tag(`_windows.go`, `_unix.go`)로 격리한다.
 - **호스트에 설치·설정·서비스 등록을 하면 전부 기록**한다: 해당 프로젝트 `docs/host-settings/` (번호 문서 + README 표·변경 이력 + 패키지 목록(winget/scoop 등) + 멱등 `setup.ps1` + 상태 점검 스크립트). 비밀값은 넣지 않는다.
 
