@@ -1,0 +1,6 @@
+0:00 Intro
+0:11 File panel
+0:23 PC ↔ server
+0:40 Resume an interrupted copy
+0:58 Server → server
+1:15 Next

@@ -12,6 +12,7 @@
 | 06 | [06_gcc-race.md](./06_gcc-race.md) | C 컴파일러 gcc — `go test -race` 용(앱 빌드에는 필요 없음) | 설치됨 16.2.0 (2026-11-27, 이 저장소의 주 PC 는 16.1.0 이 이미 있었음) |
 | 07 | [07_claude-code-cli.md](./07_claude-code-cli.md) | Claude Code CLI(`claude`) — PowerShell·로컬 탭에서 직접 사용(앱 빌드에는 필요 없음) | 설치됨 2.1.334 (2026-12-03), 로그인은 사용자 |
 | 08 | [08_jq-harness-hooks.md](./08_jq-harness-hooks.md) | jq — 저장소 Claude Code hook(명령 기록·결함 리뷰·설계 추적 알림)용(앱 빌드에는 필요 없음) | 설치됨 1.8.2 (2026-12-04) |
+| 09 | [09_video-tts-key.md](./09_video-tts-key.md) | 사용법 영상 음성용 사용자 환경 변수 `GEMINI_API_KEY`(값은 기록하지 않음, 앱 빌드에는 필요 없음) | 설정됨 (2026-12-05) |
 
 ## 패키지 목록
 
@@ -44,3 +45,4 @@
 | 2026-11-27 | MinGW-w64 gcc 16.2.0 설치(winget WinLibs), `go test -race ./...` 가 돌게 됨 — 문서 06. 이 저장소의 주 PC(E:\work)에는 16.1.0-r4 가 이미 있어 설치하지 않고 기록·스크립트만 반영. `CGO_ENABLED` 기본값이 1 로 바뀜(앱 의존성에 cgo 없음, 배포 빌드 영향 없음) |
 | 2026-12-03 | Claude Code CLI 2.1.334 설치(공식 설치 스크립트, 사용자 범위 `%USERPROFILE%\.local\bin`) — 문서 07. 앱 빌드와는 관계없음, 로그인은 사용자가 `claude` 를 실행해 직접 |
 | 2026-12-04 | jq 1.8.2 설치(winget, 사용자 범위) — 문서 08. 하네스 최종판 적용의 선행 도구. 없어서 hook `cmdhist.sh`·`review-reminder.sh` 가 그동안 동작하지 않았음 |
+| 2026-12-05 | 사용자 환경 변수 `GEMINI_API_KEY` 설정(사용자가 준 키, 값은 기록하지 않음) — 문서 09. 사용법 영상 내레이션용(D197) |

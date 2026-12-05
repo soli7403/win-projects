@@ -1,0 +1,27 @@
+1
+00:00:07,029 --> 00:00:11,450
+Servers live in folders; production servers are marked in red
+
+2
+00:00:11,451 --> 00:00:15,480
+Ctrl+K — type part of a name to connect
+
+3
+00:00:15,480 --> 00:00:21,553
+Ctrl+Enter opens to the right, Shift+Enter below
+
+4
+00:00:21,553 --> 00:00:26,983
+Ctrl+Shift+B broadcast — one command, three servers
+
+5
+00:00:26,984 --> 00:00:36,901
+Ctrl+Shift+S file panel — drop on another server to copy
+
+6
+00:00:36,901 --> 00:00:47,359
+Monitor window — CPU, memory and disk of six servers
+
+7
+00:00:47,359 --> 00:00:59,787
+Merged log — several servers in one window, filtered to ERROR

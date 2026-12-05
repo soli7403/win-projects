@@ -34,4 +34,6 @@ $claudeExe = Join-Path $env:USERPROFILE '.local\bin\claude.exe'
 Write-Host ("[INFO] Claude Code CLI  " + $(if (Test-Path $claudeExe) { (& $claudeExe --version) } else { 'not installed (optional, 07_claude-code-cli.md)' }))
 # jq for Claude Code hooks (08_jq-harness-hooks.md) - not needed for builds: INFO only
 Write-Host ("[INFO] jq (hooks)  " + $(if (Get-Command jq -ErrorAction SilentlyContinue) { (jq --version) } else { 'not installed (hooks do nothing, 08_jq-harness-hooks.md)' }))
+# Video narration key (09_video-tts-key.md) - not needed for builds: INFO only, never prints the value
+Write-Host ("[INFO] GEMINI_API_KEY (video)  " + $(if ([Environment]::GetEnvironmentVariable('GEMINI_API_KEY','User')) { 'set (user)' } else { 'not set (videos use Windows voices, 09_video-tts-key.md)' }))
 if (-not $ok) { exit 1 }

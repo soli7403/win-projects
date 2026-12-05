@@ -1,0 +1,31 @@
+1
+00:00:11,358 --> 00:00:19,943
+Ctrl+Shift+D — the same server again on the right (Ctrl+Shift+E below)
+
+2
+00:00:19,943 --> 00:00:23,983
+Watch the log on one side, work on the other
+
+3
+00:00:23,983 --> 00:00:34,484
+Ctrl+Shift+T new tab → Ctrl+Enter right · Shift+Enter below
+
+4
+00:00:34,484 --> 00:00:40,704
+Ctrl+Shift+B broadcast — what you type goes to every visible pane
+
+5
+00:00:40,705 --> 00:00:47,522
+Compare results side by side — the fuller disk stands out
+
+6
+00:00:47,523 --> 00:00:53,968
+Snippets at the top left — click a saved command to send it
+
+7
+00:00:53,968 --> 00:01:01,788
+Commands with {{name}} ask for the value when you run them
+
+8
+00:01:01,788 --> 00:01:12,301
+Risky commands on production servers ask for confirmation first

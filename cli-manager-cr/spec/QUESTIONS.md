@@ -30,5 +30,6 @@
 | Q24 | answered | ipc.md §3 (ui.request) | `ui.request` 요청 객체에 요청 id 를 담는 키 이름이 명세에 없다. 구현은 `requestId` 로 통일했다(D45). 명세에 이 이름을 적어 달라. |
 | Q25 | answered | ipc.md §2 (session.open)·§4 (session.state) | 세션 상태의 토큰 이름(연결 중·연결됨·재접속·끊김·오류)이 명세에 없다. 구현은 `connecting/connected/reconnecting/disconnected/error` 를 쓴다(D46). 닫힌 세션의 끊김 상태 이름을 정해 달라. |
 | Q26 | answered | ipc.md §2 (sync.status) | 동기화를 한 번도 하지 않았을 때 `sync.status` 의 `last` 값이 없음(`null`)인지, 아니면 필드를 빼는지 명세에 없다. 구현은 `null` 을 보낸다. |
+| Q27 | open | behavior/terminal.md §6·§7 | 명령 모음의 일반 명령(매크로 아님)을 운영 서버에 보낼 때 위험 명령 가드를 적용하는가? §6 은 직접 친 Enter·붙여넣기, §11 은 매크로에만 확인을 적었다. 지금 구현은 명령 모음 입력을 검사하지 않아 `systemctl restart …` 가 확인 없이 실행된다(KI-023, 2026-12-05). 매크로와 같은 규칙(대상 중 하나라도 운영이고 위험 패턴이면 한 번 확인)을 제안. |
 
 > Q10 답: 대상 문자열은 이미 `spec/behavior/session.md` §1 에 있다(시리얼 `{장치} @ {속도}`, 로컬 `로컬 · {시작 폴더, 비면 ~}`). 세션 정보의 `target` 은 **백엔드가 만들어 내려주므로** 프런트는 그대로 표시하면 된다.

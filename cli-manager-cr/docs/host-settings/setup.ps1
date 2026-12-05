@@ -68,3 +68,5 @@ if (Test-Path $claudeExe) {
 } else {
     Invoke-RestMethod https://claude.ai/install.ps1 | Invoke-Expression
 }
+
+# Video narration key (09_video-tts-key.md): a secret, so this script does not set it. The user sets GEMINI_API_KEY (user scope) by hand.

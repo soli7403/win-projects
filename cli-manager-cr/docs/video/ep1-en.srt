@@ -1,0 +1,35 @@
+1
+00:00:11,370 --> 00:00:16,852
+The list starts empty — click Import at the top left
+
+2
+00:00:16,852 --> 00:00:27,840
+PuTTY sessions, SecureCRT sessions and ~/.ssh/config are found automatically
+
+3
+00:00:27,840 --> 00:00:35,773
+Pick the servers and a folder name — passwords are not copied
+
+4
+00:00:35,773 --> 00:00:46,942
+Names starting with prod, stg or dev are tagged automatically — production in red
+
+5
+00:00:46,942 --> 00:00:53,014
+SecureCRT folders and jump-host settings come along too
+
+6
+00:00:53,014 --> 00:00:59,095
+Ctrl+K — type part of a name, then Enter
+
+7
+00:00:59,095 --> 00:01:05,399
+Not in the list? Type user@host to connect once without saving
+
+8
+00:01:05,399 --> 00:01:11,450
+Away from your desk? Click the lock — connections stay open
+
+9
+00:01:11,451 --> 00:01:17,463
+Unlock with the app password — saved accounts stay sealed while locked

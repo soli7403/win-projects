@@ -1,0 +1,31 @@
+1
+00:00:11,357 --> 00:00:19,029
+Ctrl+Shift+S — the file panel of the current server opens alongside
+
+2
+00:00:19,030 --> 00:00:23,847
+Double-click a folder to enter it, use the up arrow to go back
+
+3
+00:00:23,847 --> 00:00:32,792
+Open a local terminal on the right and turn on its file panel to see this PC
+
+4
+00:00:32,793 --> 00:00:40,870
+Drag to copy — progress shows in the copy list at the bottom
+
+5
+00:00:40,871 --> 00:00:47,614
+If the connection drops mid-copy, what arrived is kept
+
+6
+00:00:47,614 --> 00:00:58,102
+Drop it again and choose Resume — it continues, then checks the checksum
+
+7
+00:00:58,103 --> 00:01:09,903
+Drop on another server's pane to copy between servers (via this PC)
+
+8
+00:01:09,904 --> 00:01:15,739
+Taking too long? Cancel in the list — the destination file is left untouched
