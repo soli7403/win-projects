@@ -1,8 +1,9 @@
 // 사용자 매뉴얼 PDF 만들기: docs/scenarios.md(동작 시나리오 원문) + 그림(docs/manual/img) → HTML → PDF(Edge).
 // 사용: 저장소 루트에서  node tools/manual/build.mjs [ko|en]   (기본 ko)
 // 결과: docs/manual/DariTerm-user-manual.<언어>.html / .pdf
-//   ko: 원문 docs/scenarios.md, 그림 docs/manual/img (사용자 영상에서 뽑고 개인 정보 흐림)
-//   en: 원문 docs/scenarios.en.md, 그림 docs/manual/img-en (개발 서버 가짜 데이터로 찍은 영어 화면)
+//   ko: 원문 docs/scenarios.md, 그림 docs/manual/img
+//   en: 원문 docs/scenarios.en.md, 그림 docs/manual/img-en
+// 그림은 Windows 판 화면을 예시 데이터로 찍는다(D195): frontend 에서 npm run manual:figures
 import fs from 'node:fs';
 import path from 'node:path';
 import url from 'node:url';
@@ -20,14 +21,14 @@ const IMG_DIR = LANG === 'en' ? 'img-en' : 'img';
 const TEXT = {
   ko: {
     title: 'DariTerm 사용자 매뉴얼', sub: '멀티 프로토콜 터미널·SFTP 통합 클라이언트 — 상황별 동작 안내',
-    meta: '기준 버전: 1.3.0 (2026-12-04) · 게시자: YangHun Lee · 구성: 24개 영역 + 단축키 부록',
-    note: '각 표는 "상황 → 하는 일 → 앱 동작" 순서입니다. 화면 그림의 서버 이름·주소 등 개인 정보는 흐리게 처리했습니다.',
+    meta: '대상: Windows 10/11 · 기준 버전: 1.3.0 (2026-12-04) · 게시자: YangHun Lee · 구성: 24개 영역 + 단축키 부록',
+    note: '이 설명서는 Windows 판 DariTerm 기준입니다. 각 표는 "상황 → 하는 일 → 앱 동작" 순서입니다. 화면 그림은 예시 데이터로 만든 것이며, 서버 이름·주소는 실제가 아닙니다.',
     foot: '© 2026 YangHun Lee (kai). All rights reserved. · 업무용 라이선스 문의: soli97403@gmail.com',
   },
   en: {
     title: 'DariTerm User Manual', sub: 'Multi-protocol terminal and SFTP client — what happens in each situation',
-    meta: 'Version 1.3.0 (2026-12-04) · Publisher: YangHun Lee · 24 areas + shortcut appendix',
-    note: 'Each table reads "situation → what you do → what the app does". Screenshots use sample data.',
+    meta: 'For Windows 10/11 · Version 1.3.0 (2026-12-04) · Publisher: YangHun Lee · 24 areas + shortcut appendix',
+    note: 'This manual covers DariTerm for Windows. Each table reads "situation → what you do → what the app does". Screenshots use sample data; server names and addresses are not real.',
     foot: '© 2026 YangHun Lee (kai). All rights reserved. · Business license inquiries: soli97403@gmail.com',
   },
 }[LANG];
@@ -37,10 +38,10 @@ const CHAPTERS_EN = {
   2: { intro: 'Server passwords and keys are encrypted with the app lock password and stored only on this PC. Locking keeps your sessions connected and just covers the screen.', figs: [['fig2-lock.png', 'Figure 2 · Lock screen (sessions stay connected)']] },
   3: { intro: 'Organize servers and folders in the sidebar. Servers with the Production environment get a red border and an extra confirmation before dangerous commands.', figs: [['fig3-add-server.png', 'Figure 3 · Add server (General · Sign-in · Advanced · Port forwarding)']] },
   4: { intro: 'Double-click a saved server, or press Ctrl+K and type part of a name or IP. Unsaved servers can be reached directly by typing user@host.', figs: [['fig4-welcome.png', 'Figure 4 · Start screen and Quick connect']] },
-  7: { intro: 'Split panes inside a tab and turn on broadcast input to send the same command to several panes at once. The top-left chain icon targets all visible panes; Ctrl+Shift+B targets the current tab.', figs: [['fig5-broadcast.png', 'Figure 5 · Split panes with broadcast input on']] },
-  8: { intro: 'Press Ctrl+Shift+S (or the top-right icon) to open the file panel: SFTP for SSH sessions, this PC\'s files for local terminals. Drag between tabs to copy server to server.', figs: [['fig6-sftp.png', 'Figure 6 · SFTP panel next to the terminal']] },
+  7: { intro: 'Split panes inside a tab and turn on broadcast input to send the same command to several panes at once. The top-left chain icon targets all visible panes; Ctrl+Shift+B targets the current tab.', figs: [['fig5-broadcast.png', 'Figure 5 · Split panes with broadcast input (one command to three servers)']] },
+  8: { intro: 'Press Ctrl+Shift+S (or the top-right icon) to open the file panel: SFTP for SSH sessions, this PC\'s files for local terminals. Drag between tabs to copy server to server.', figs: [['fig6-sftp.png', 'Figure 6 · Local file panel (this PC) and SFTP panel, copy list at the bottom']] },
   10: { intro: 'Click Import in the sidebar to list PuTTY saved sessions, SecureCRT session folders and ~/.ssh/config. Passwords are not imported.', figs: [['fig7-import.png', 'Figure 7 · Import servers']] },
-  13: { intro: 'Settings (gear icon, top left) are saved as soon as you change them.', figs: [['fig8-settings.png', 'Figure 8 · Settings (Appearance)']] },
+  13: { intro: 'Settings (gear icon, top left) are saved as soon as you change them.', figs: [['fig8-settings.png', 'Figure 8 · Settings (Backup)']] },
   23: { intro: 'Click the monitor icon in an SSH pane header to watch CPU, memory and disk in a separate window (up to 6 servers). It reads on a separate channel, so nothing is typed into your terminal.', figs: [['fig9-monitor.png', 'Figure 9 · Server monitoring window (sample data)']] },
   24: { intro: 'Click the merged log icon in a pane header to show the output of up to 4 panes in one window, interleaved in the order it arrives, with the time received and the pane name on each line.', figs: [['fig10-merged-log.png', 'Figure 10 · Merged log window (sample data)']] },
 };
@@ -50,10 +51,10 @@ const CHAPTERS_KO = {
   1: { intro: 'Windows 설치 파일로 설치하고, 처음 실행하면 언어 선택 → 사용 용도 → 앱 잠금 비밀번호 → 복구 코드의 4단계를 거칩니다. 복구 코드는 이 화면에서 한 번만 보이므로 꼭 따로 보관하세요.', figs: [['fig1-language.png', '그림 1 · 첫 실행 언어 선택 (Windows 언어가 미리 골라짐)']] },
   2: { intro: '서버 비밀번호와 키는 앱 잠금 비밀번호로 암호화해 이 PC 에만 저장합니다. 잠가도 연결된 세션은 끊기지 않고 잠금 화면만 위에 덮입니다.', figs: [['fig2-lock.png', '그림 2 · 앱 잠금 화면 (연결은 유지된 채 화면만 잠김)']] },
   3: { intro: '사이드바에서 서버와 폴더를 정리합니다. 환경을 "운영"으로 정한 서버는 빨간 테두리로 표시되고, 위험한 명령 앞에서 한 번 더 묻습니다.', figs: [['fig3-add-server.png', '그림 3 · 서버 추가 (일반·로그인·고급·포트 포워딩)']] },
-  4: { intro: '저장된 서버를 더블클릭하거나, Ctrl+K 빠른 연결에서 이름·IP 일부를 입력해 연결합니다. 저장하지 않은 서버는 user@host 형식으로 바로 연결할 수 있습니다.', figs: [['fig4-welcome.png', '그림 4 · 시작 화면과 빠른 연결 (서버 목록은 흐리게 처리)']] },
-  7: { intro: '한 탭 안에서 창을 나누고, 일괄 입력을 켜면 여러 창에 같은 명령을 한 번에 보낼 수 있습니다. 왼쪽 위 쇠사슬 아이콘은 보이는 모든 창, Ctrl+Shift+B 는 지금 탭의 창들이 대상입니다.', figs: [['fig5-broadcast.png', '그림 5 · 창 나누기와 일괄 입력, 창 맨 아래 복사 목록']] },
-  8: { intro: 'Ctrl+Shift+S(또는 오른쪽 위 아이콘)로 파일 창을 엽니다. SSH 세션은 SFTP, 로컬 터미널은 이 PC 의 파일이 보이며, 탭 사이로 끌어 놓아 서버 간 복사도 할 수 있습니다.', figs: [['fig6-sftp.png', '그림 6 · 로컬 파일 창과 SFTP 창 (개인 정보는 흐리게 처리)']] },
-  10: { intro: '사이드바 [가져오기]를 누르면 PuTTY 저장 세션, SecureCRT 세션 폴더, ~/.ssh/config 를 찾아 목록으로 보여 줍니다. 비밀번호는 옮기지 않습니다.', figs: [['fig7-import.png', '그림 7 · 서버 가져오기 (세션 목록은 흐리게 처리)']] },
+  4: { intro: '저장된 서버를 더블클릭하거나, Ctrl+K 빠른 연결에서 이름·IP 일부를 입력해 연결합니다. 저장하지 않은 서버는 user@host 형식으로 바로 연결할 수 있습니다.', figs: [['fig4-welcome.png', '그림 4 · 시작 화면과 빠른 연결 (Ctrl+K)']] },
+  7: { intro: '한 탭 안에서 창을 나누고, 일괄 입력을 켜면 여러 창에 같은 명령을 한 번에 보낼 수 있습니다. 왼쪽 위 쇠사슬 아이콘은 보이는 모든 창, Ctrl+Shift+B 는 지금 탭의 창들이 대상입니다.', figs: [['fig5-broadcast.png', '그림 5 · 창 나누기와 일괄 입력 (세 서버에 같은 명령)']] },
+  8: { intro: 'Ctrl+Shift+S(또는 오른쪽 위 아이콘)로 파일 창을 엽니다. SSH 세션은 SFTP, 로컬 터미널은 이 PC 의 파일이 보이며, 탭 사이로 끌어 놓아 서버 간 복사도 할 수 있습니다.', figs: [['fig6-sftp.png', '그림 6 · 로컬 파일 창(이 PC)과 SFTP 창, 창 맨 아래 복사 목록']] },
+  10: { intro: '사이드바 [가져오기]를 누르면 PuTTY 저장 세션, SecureCRT 세션 폴더, ~/.ssh/config 를 찾아 목록으로 보여 줍니다. 비밀번호는 옮기지 않습니다.', figs: [['fig7-import.png', '그림 7 · 서버 가져오기']] },
   13: { intro: '왼쪽 위 톱니바퀴로 여는 설정은 저장 버튼 없이 바꾸는 즉시 저장됩니다.', figs: [['fig8-settings.png', '그림 8 · 설정 (백업 구역)']] },
   23: { intro: 'SSH 창 머리의 모니터 아이콘을 누르면 별도 창에서 CPU·메모리·디스크를 봅니다(최대 6대). 별개 채널로 읽으므로 터미널에는 아무것도 입력하지 않습니다.', figs: [['fig9-monitor.png', '그림 9 · 서버 모니터링 창 (예시 데이터)']] },
   24: { intro: '창 머리의 통합 로그 아이콘을 누르면 최대 4개 창의 출력을 한 창에 받은 순서대로 섞어 보여 줍니다. 줄마다 받은 시각과 창 이름이 붙습니다.', figs: [['fig10-merged-log.png', '그림 10 · 통합 로그 창 (예시 데이터)']] },
