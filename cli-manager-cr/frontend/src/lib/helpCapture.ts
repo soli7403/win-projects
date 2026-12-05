@@ -7,6 +7,7 @@ import { useApp } from '../state/app';
 import { useUi } from '../state/ui';
 import { saveSettings } from '../state/settings';
 import { openHost } from '../state/actions';
+import { useWorkspace } from '../state/workspace';
 
 export const HELP_CAPTURE_KEY = 'dariterm.helpCapture';
 
@@ -16,8 +17,10 @@ export interface HelpCaptureHandle {
   saveSettings: typeof saveSettings;
   /** 백엔드 채널 부르기(캡처 때는 가짜 백엔드). */
   invoke: (channel: string, args?: unknown[]) => Promise<unknown>;
-  /** 서버를 새 탭으로 연다(가짜 백엔드는 흉내 터미널). */
-  openHost: (hostId: string) => Promise<void>;
+  /** 서버를 연다(기본 새 탭, where 로 창 나누기 — 가짜 백엔드는 흉내 터미널). */
+  openHost: (hostId: string | null, where?: Parameters<typeof openHost>[1], adhoc?: unknown) => Promise<void>;
+  /** 탭·칸 상태(설명서 그림·영상 촬영용, 읽기와 포커스 이동). */
+  ws: typeof useWorkspace;
 }
 
 /** 캡처 모드면 손잡이를 window 에 단다. 저장소를 읽을 수 없으면 아무것도 하지 않는다. 달았으면 true. */
@@ -34,7 +37,8 @@ export function installHelpCapture(target: Record<string, unknown> = globalThis 
     app: useApp,
     saveSettings,
     invoke: (channel, args = []) => getBackend().invoke(channel, args),
-    openHost: (hostId) => openHost(hostId),
+    openHost: (hostId, where, adhoc) => openHost(hostId, where, adhoc),
+    ws: useWorkspace,
   };
   target.__dtHelpCapture = handle;
   return true;

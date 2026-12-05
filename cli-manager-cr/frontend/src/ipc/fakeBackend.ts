@@ -1,10 +1,12 @@
 // 개발·테스트용 가짜 백엔드. 백엔드 없이 화면을 띄우기 위한 것이며 운영 빌드에서는 불리지 않는다.
 // 데이터는 모두 가짜(예시 이름·주소)이고 메모리에만 있다. 채널 동작은 spec/ipc.md §2 를 따른다.
 import type { Backend, EventHandler, EventName } from './backend';
-import type { CredMeta, SessionInfo, Store, VaultStatus } from './types';
+import type { CredMeta, ForwardInfo, SessionInfo, Store, VaultStatus } from './types';
+import type { ImportCandidate } from './c1types';
 import { DEFAULT_SETTINGS } from '../lib/defaults';
 import { createFakeSftp } from './fakeSftp';
 import { OS_PROBE_COMMAND } from '../lib/osProbe';
+import { t } from '../i18n';
 
 const RECOVERY_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -92,18 +94,106 @@ function mkHost(
 
 type Handler = (args: unknown[]) => unknown | Promise<unknown>;
 
-// 흉내 터미널(개발 서버 전용, 실제 연결 아님): 프롬프트와 몇몇 명령의 고정 출력.
+// 흉내 터미널(개발 서버 전용, 실제 연결 아님): 세션마다 프롬프트와 몇몇 명령의 출력.
+// 설명서 그림·사용법 영상(Windows 판, D195)에서 창마다 다른 서버처럼 보이게 서버 이름으로 값을 조금씩 바꾼다.
 const DEMO_PROMPT = '\x1b[32mdeploy@web-prod-01\x1b[0m:\x1b[34m~\x1b[0m$ ';
-const DEMO_OUTPUT: Record<string, string> = {
-  'uptime -p': 'up 5 weeks, 6 days, 3 hours, 12 minutes',
-  'df -h': [
-    'Filesystem      Size  Used Avail Use% Mounted on',
-    '/dev/sda1        80G   31G   46G  41% /',
-    'tmpfs           3.9G     0  3.9G   0% /dev/shm',
-    '/dev/sdb1       200G  122G   68G  65% /var/lib/app',
-  ].join('\r\n'),
-  'systemctl is-active nginx': '\x1b[32mactive\x1b[0m',
-};
+
+/** 이름에서 0~(n-1) 의 고정된 수(창마다 다른 값을 늘 같게). */
+function seedOf(name: string, n: number): number {
+  // 씨앗·곱수는 예시 서버(web-prod-01·02, api-prod-01, db-prod-01, app-prod-01)가 서로 다른 값을 받게 고른 것.
+  let h = 86;
+  for (const c of name) h = (h * 131 + c.charCodeAt(0)) >>> 0;
+  return h % n;
+}
+
+/** 세션 정보로 프롬프트를 만든다. 로컬은 PowerShell, 나머지는 사용자@서버. */
+function promptFor(info: { protocol: string; title: string; target: string }): string {
+  if (info.protocol === 'local') return 'PS C:\\Users\\demo> ';
+  const user = /^([^@:]+)@/.exec(info.target)?.[1] ?? 'ops';
+  const host = info.title.includes('@') ? info.title.split('@').pop()! : info.title;
+  return `\x1b[32m${user}@${host}\x1b[0m:\x1b[34m~\x1b[0m$ `;
+}
+
+function bannerFor(info: { protocol: string; title: string; remoteOs?: string }): string {
+  if (info.protocol === 'local') return 'PowerShell 7.5.4\r\n\r\n';
+  if (info.protocol === 'telnet') return `\r\n${info.title} login successful\r\n\r\n`;
+  const s = seedOf(info.title, 9);
+  const last = `Last login: Thu Dec  4 0${s}:1${s}:3${s} 2026 from 192.0.2.${10 + s}\r\n`;
+  // Rocky 서버(예시 데이터의 os)는 Rocky 의 로그인 안내로.
+  if (info.remoteOs?.startsWith('Rocky')) return `Activate the web console with: systemctl enable --now cockpit.socket\r\n\r\n${last}`;
+  return `Welcome to Ubuntu 24.04.1 LTS (GNU/Linux 6.8.0-45-generic x86_64)\r\n\r\n${last}`;
+}
+
+/** 명령 하나의 흉내 출력. 모르는 명령이면 undefined. */
+function demoOutput(cmd: string, info: { protocol: string; title: string }): string | undefined {
+  const s = seedOf(info.title, 7);
+  if (info.protocol === 'local') {
+    if (/^(dir|ls|Get-ChildItem)$/i.test(cmd)) {
+      return [
+        '',
+        '    Directory: C:\\Users\\demo',
+        '',
+        'Mode                 LastWriteTime         Length Name',
+        '----                 -------------         ------ ----',
+        'd----          2026-12-01  오전 9:12                Documents',
+        'd----          2026-12-04  오후 6:40                Downloads',
+        'd----          2026-11-28  오전 11:03               deploy',
+        '-a---          2026-12-03  오후 2:21          48213 release-notes.md',
+        '',
+      ].join('\r\n');
+    }
+    if (/^ssh /i.test(cmd)) return 'ssh: connect to host bastion.example.com port 22: Connection timed out';
+    return undefined;
+  }
+  const out: Record<string, string> = {
+    'uptime -p': `up ${2 + s} weeks, ${s} days, ${3 + s} hours, ${12 + s * 7} minutes`,
+    uptime: ` 10:2${s}:0${s} up ${17 + s * 5} days,  ${3 + s}:1${s},  1 user,  load average: 0.${12 + s * 9}, 0.${20 + s * 6}, 0.${31 + s * 4}`,
+    'df -h': [
+      'Filesystem      Size  Used Avail Use% Mounted on',
+      `/dev/sda1        80G   ${24 + s * 6}G   ${52 - s * 6}G  ${31 + s * 8}% /`,
+      'tmpfs           3.9G     0  3.9G   0% /dev/shm',
+      `/dev/sdb1       200G  ${98 + s * 14}G   ${92 - s * 14}G  ${52 + s * 7}% /var/lib/app`,
+    ].join('\r\n'),
+    'free -h': [
+      '               total        used        free      shared  buff/cache   available',
+      `Mem:            15Gi       ${4 + s}.${s}Gi       ${3 + (6 - s)}.2Gi       312Mi       6.1Gi        ${9 - s}.8Gi`,
+      'Swap:          2.0Gi          0B       2.0Gi',
+    ].join('\r\n'),
+    'systemctl is-active nginx': s === 5 ? '\x1b[31mfailed\x1b[0m' : '\x1b[32mactive\x1b[0m',
+    hostname: info.title.includes('@') ? info.title.split('@').pop()! : info.title,
+    whoami: 'deploy',
+    ls: '\x1b[34mlogs\x1b[0m  app.conf  big.txt  shot.png  \x1b[36mcurrent\x1b[0m',
+    'tail -n 3 /var/log/app/error.log': [
+      `2026-12-05 10:1${s}:02 WARN  slow query 1.${s}s on orders_by_user`,
+      `2026-12-05 10:1${s}:41 ERROR payment gateway timeout after 3000ms (order=10${40 + s})`,
+      `2026-12-05 10:2${s}:05 INFO  retry ok (order=10${40 + s})`,
+    ].join('\r\n'),
+    // 매크로 예시(배포 확인: cd → git pull → 상태)가 기다리는 출력.
+    'cd /srv/app': '',
+    'git pull': 'Already up to date.',
+    'systemctl status app --no-pager': [
+      '\x1b[32m●\x1b[0m app.service - Order service',
+      '     Loaded: loaded (/etc/systemd/system/app.service; enabled; preset: enabled)',
+      `     Active: \x1b[32mactive (running)\x1b[0m since Fri 2026-12-05 09:1${s}:44 KST; ${2 + s}h ${10 + s}min ago`,
+      `   Main PID: 21${40 + s} (java)`,
+      `     Memory: 1.${s}G`,
+    ].join('\r\n'),
+  };
+  return out[cmd];
+}
+
+const BASE_IMPORT: ImportCandidate[] = [
+  { source: 'putty', name: 'prod-web02', host: { alias: 'prod-web02', protocol: 'ssh', host: '10.1.1.2', port: 22, username: 'ubuntu', authType: 'password', keepaliveSec: 30 } },
+  { source: 'ssh-config', name: 'bastion', host: { alias: 'bastion', protocol: 'ssh', host: '203.0.113.9', port: 22, username: 'ec2-user', authType: 'key', keepaliveSec: 30 }, keyFile: '~/.ssh/bastion.pem' },
+  { source: 'putty', name: 'serial-lab', host: { alias: 'serial-lab', protocol: 'serial', host: '', port: 0, authType: 'password', serial: { path: '/dev/ttyUSB0', baudRate: 115200 } } },
+  { source: 'securecrt', name: 'gw_tunneling', folderPath: ['lab', 'tunnel'], host: { alias: 'gw_tunneling', protocol: 'ssh', host: '203.0.113.5', port: 22, username: 'ops', authType: 'password', keepaliveSec: 30 } },
+] as ImportCandidate[];
+const RICH_IMPORT: ImportCandidate[] = [
+  { source: 'putty', name: 'prod-web01', host: { alias: 'prod-web01', protocol: 'ssh', host: '10.1.1.1', port: 22, username: 'ubuntu', authType: 'password', keepaliveSec: 30 } },
+  { source: 'putty', name: 'prod-db01', host: { alias: 'prod-db01', protocol: 'ssh', host: '10.1.2.1', port: 22, username: 'dba', authType: 'password', keepaliveSec: 30 }, jumpVia: '203.0.113.9' },
+  { source: 'putty', name: 'stg-app01', host: { alias: 'stg-app01', protocol: 'ssh', host: '192.168.20.11', port: 22, username: 'deploy', authType: 'password', keepaliveSec: 30 } },
+  { source: 'ssh-config', name: 'dev-build', host: { alias: 'dev-build', protocol: 'ssh', host: 'build.dev.example.com', port: 2222, username: 'ci', authType: 'key', keepaliveSec: 30 } },
+] as ImportCandidate[];
 
 export function createFakeBackend(): Backend {
   let store: Store = seedStore();
@@ -112,6 +202,7 @@ export function createFakeBackend(): Backend {
   const listeners = new Map<EventName, Set<EventHandler>>();
   const sessions = new Map<string, SessionInfo>();
   const lines = new Map<string, string>(); // 세션별 입력 중인 줄(흉내 터미널)
+  const pending = new Map<string, (v: unknown) => void>(); // 답을 기다리는 ui.request
   let seq = 0;
 
   let monSlots: { slot: number; sessionId: string; title: string; target: string; serverKey: string; state: string }[] = [];
@@ -149,6 +240,46 @@ export function createFakeBackend(): Backend {
       countTraffic(String(args[0]), String(args[1] ?? ''), '');
       mlogFeed(String(args[0]), String(args[1] ?? ''));
     }
+  };
+  // 포워딩 정보(D136·D142·D151) 흉내. n = 정보 창이 물은 횟수(0 = 세션 정보에 처음 실을 때).
+  const fwdAsks = new Map<string, number>();
+  // 접속 안내 줄 흉내(실제는 백엔드 session/messages.go): 경유 서버 · 포트 포워딩 결과(D136). 회색 "● …", 실패는 빨강.
+  const connectNotes = (host: Store['hosts'][number] | undefined, fwds: ForwardInfo[] | undefined): string => {
+    const gray = (s: string) => `\x1b[90m${s}\x1b[0m\r\n`;
+    let out = '';
+    const jump = host?.jumpHostId ? store.hosts.find((h) => h.id === host.jumpHostId) : undefined;
+    if (jump) out += gray(`● ${t('be.ssh.viaJump', { name: jump.alias || jump.host })}`);
+    if (!fwds?.length) return out;
+    const failed = fwds.filter((f) => f.error).length;
+    const head = failed ? t('be.fwd.headerFailed', { count: fwds.length, failed }) : t('be.fwd.header', { count: fwds.length });
+    out += failed ? `\x1b[33m● ${head}\x1b[0m\r\n` : gray(`● ${head}`);
+    const width = Math.max(...fwds.map((f) => f.bind.length));
+    for (const f of fwds) {
+      const line = `    ${f.type}  ${f.bind.padEnd(width)}`;
+      if (f.error) out += `\x1b[31m${line}  ✕  ${t('be.fwd.failed', { error: f.error })}\x1b[0m\r\n`;
+      else out += gray(`${line}  →  ${f.type === 'D' ? t('be.fwd.socks') : f.dest}`);
+    }
+    return out;
+  };
+  const forwardInfos = (list: Store['hosts'][number]['forwards'], n: number): ForwardInfo[] => {
+    const fail = String((globalThis as Record<string, unknown>).__dtFakeForwardFail ?? '');
+    return list.map((f, i) => {
+      const bind = `${f.bindHost || (f.type === 'R' ? '0.0.0.0' : '127.0.0.1')}:${f.bindPort}`;
+      const info: ForwardInfo = { type: f.type, bind };
+      if (f.type !== 'D') info.dest = `${f.destHost}:${f.destPort}`;
+      if (fail && fail === bind) {
+        info.error = f.type === 'R' ? 'ssh: tcpip-forward request denied by peer' : `listen tcp ${bind}: bind: Only one usage of each socket address is normally permitted.`;
+        return info;
+      }
+      if (n > 0) {
+        // 첫 물음에 연결 1~2개, 물을 때마다 하나씩 늘고 바이트는 곱으로 커진다.
+        info.conns = i === 2 ? 0 : Math.min(1 + i + (n - 1), 6);
+        const k = i === 0 ? 1 : i === 1 ? 0.18 : 0.004;
+        info.up = Math.round((310_000 + 260_000 * n * n) * k);
+        info.down = Math.round((8_400_000 + 9_700_000 * n * n) * k);
+      }
+      return info;
+    });
   };
   const traffic = new Map<string, { in: number; out: number }>();
   const byteLength = (s: string) => new TextEncoder().encode(s).length;
@@ -270,6 +401,12 @@ export function createFakeBackend(): Backend {
             id, hostId: null, title: adhocTitle(a.adhoc!), protocol: a.adhoc!.protocol ?? 'ssh',
             target: adhocTarget(a.adhoc!), state: 'connecting', canSftp: (a.adhoc!.protocol ?? 'ssh') === 'ssh',
           };
+      if (host?.protocol === 'local') {
+        info.canSftp = false;
+        info.target = `${store.settings.language === 'ko' ? '로컬' : 'Local'} · ${host.local?.cwd || '~'}`;
+      }
+      // 포트 포워딩(D136): 서버에 설정한 것을 세션 정보에 싣는다. 실패 흉내는 촬영 손잡이 __dtFakeForwardFail(듣는 주소).
+      if (host && host.forwards?.length) info.forwards = forwardInfos(host.forwards, 0);
       sessions.set(id, info);
       // 접속은 약 30ms 뒤에 시작한다(spec/ipc.md §2). 가짜 백엔드는 곧바로 연결됨으로 보낸다.
       setTimeout(() => {
@@ -277,13 +414,14 @@ export function createFakeBackend(): Backend {
         sessions.set(id, s);
         emit('session.state', s);
         // 화면 확인·설명서 그림용 흉내 출력(실제 연결 아님).
-        emit('session.data', id, 'Welcome to Ubuntu 24.04 LTS (demo)\r\n\r\n' + DEMO_PROMPT);
+        emit('session.data', id, connectNotes(host, info.forwards) + bannerFor({ ...info, remoteOs: host?.os?.name }) + promptFor(info));
       }, 30);
       return info;
     },
     'session.close': ([id]) => {
       sessions.delete(String(id));
       traffic.delete(String(id));
+      fwdAsks.delete(String(id));
       return undefined;
     },
     'session.reconnect': () => undefined,
@@ -306,7 +444,15 @@ export function createFakeBackend(): Backend {
     'session.xmodemReceive': () => false,
     'session.xmodemCancel': () => undefined,
     'session.ack': () => undefined,
-    'session.forwards': () => [],
+    // 포워딩 정보 창(D142·D151): 물을 때마다 연결 수·바이트가 정해진 순서로 커진다(시각이 아니라 부른 횟수 기준 — 영상에서 늘 같게).
+    'session.forwards': ([id]) => {
+      const s = sessions.get(String(id));
+      const host = s?.hostId ? store.hosts.find((h) => h.id === s.hostId) : undefined;
+      if (!s || s.state !== 'connected' || !host?.forwards?.length) return [];
+      const n = (fwdAsks.get(s.id) ?? 0) + 1;
+      fwdAsks.set(s.id, n);
+      return forwardInfos(host.forwards, n);
+    },
     // 서버 모니터링(D183) 흉내: 칸을 넣으면 1초마다 가짜 표본을 monitor.sample 로 보낸다.
     // 붙은 쪽은 화면 확인 스크립트가 window.__dtFakeDock 으로 정할 수 있다(가짜 백엔드에서만).
     'monitor.list': () => ({ interval: 5, dock: String((globalThis as Record<string, unknown>).__dtFakeDock ?? ''), slots: monSlots.map((m) => ({ ...m, samples: monSamples.get(m.sessionId) ?? [] })) }),
@@ -407,7 +553,7 @@ export function createFakeBackend(): Backend {
       return true;
     },
     'mlog.record': ([op]) => {
-      mlogRecording = op === 'start' ? 'C:\Users\demo\Documents\merged-log.log' : '';
+      mlogRecording = op === 'start' ? 'C:\\Users\\demo\\Documents\\merged-log.log' : '';
       emit('mlog.state', mlogState());
       return mlogRecording;
     },
@@ -432,7 +578,7 @@ export function createFakeBackend(): Backend {
       const s = sessions.get(String(id));
       if (!s || s.state !== 'connected') throw new Error('연결되어 있지 않습니다');
       const os = { name: 'Ubuntu 24.04', detail: 'Ubuntu 24.04 LTS · Linux 6.8.0-45-generic x86_64', readAt: Date.now() };
-      emit('session.data', s.id, `${OS_PROBE_COMMAND}\r\n__DT_OS_B__\r\nNAME="Ubuntu"\r\nVERSION_ID="24.04"\r\nPRETTY_NAME="Ubuntu 24.04 LTS"\r\nLinux 6.8.0-45-generic x86_64\r\n__DT_OS_E__\r\n` + DEMO_PROMPT);
+      emit('session.data', s.id, `${OS_PROBE_COMMAND}\r\n__DT_OS_B__\r\nNAME="Ubuntu"\r\nVERSION_ID="24.04"\r\nPRETTY_NAME="Ubuntu 24.04 LTS"\r\nLinux 6.8.0-45-generic x86_64\r\n__DT_OS_E__\r\n` + promptFor(s));
       const next = { ...s, remoteOs: os.name };
       sessions.set(s.id, next);
       emit('session.state', next);
@@ -450,12 +596,12 @@ export function createFakeBackend(): Backend {
     'app.resetWindow': () => undefined,
     'app.openLogs': () => undefined,
     // 실제 백엔드 응답 모양(spec/ipc.md "가져오기 후보 객체"): 서버 정보는 host 객체 안에 있다.
-    'import.scan': () => [
-      { source: 'putty', name: 'prod-web02', host: { alias: 'prod-web02', protocol: 'ssh', host: '10.1.1.2', port: 22, username: 'ubuntu', authType: 'password', keepaliveSec: 30 } },
-      { source: 'ssh-config', name: 'bastion', host: { alias: 'bastion', protocol: 'ssh', host: '203.0.113.9', port: 22, username: 'ec2-user', authType: 'key', keepaliveSec: 30 }, keyFile: '~/.ssh/bastion.pem' },
-      { source: 'putty', name: 'serial-lab', host: { alias: 'serial-lab', protocol: 'serial', host: '', port: 0, authType: 'password', serial: { path: '/dev/ttyUSB0', baudRate: 115200 } } },
-      { source: 'securecrt', name: 'gw_tunneling', folderPath: ['lab', 'tunnel'], host: { alias: 'gw_tunneling', protocol: 'ssh', host: '203.0.113.5', port: 22, username: 'ops', authType: 'password', keepaliveSec: 30 } },
-    ],
+    // 촬영 손잡이(__dtFakeRich, 사용법 영상 1회): 옮겨 오는 사람의 흔한 목록처럼 더 보인다(PuTTY → ssh config → SecureCRT 순).
+    'import.scan': () => {
+      if (!(globalThis as Record<string, unknown>).__dtFakeRich) return BASE_IMPORT;
+      const order = ['putty', 'ssh-config', 'securecrt'];
+      return [...BASE_IMPORT, ...RICH_IMPORT].sort((a, b) => order.indexOf(a.source) - order.indexOf(b.source) || Number(a.host.protocol === 'serial') - Number(b.host.protocol === 'serial') || a.name.localeCompare(b.name));
+    },
     'import.scanXshell': () => [
       { source: 'xshell', name: 'db01', folderPath: ['LAB', 'DB'], host: { alias: 'db01', protocol: 'ssh', host: '10.0.0.21', port: 22, username: 'ops', authType: 'password', keepaliveSec: 60, notes: 'lab db' } },
     ],
@@ -465,16 +611,62 @@ export function createFakeBackend(): Backend {
     'import.scanAws': () => [
       { source: 'aws', name: 'app-01', host: { alias: 'app-01', protocol: 'ssh', host: '10.0.3.5', port: 22, username: 'ubuntu', authType: 'key', keepaliveSec: 30 }, jumpVia: '203.0.113.9', note: 'ap-northeast-2 · 키 파일 없음: app.pem' },
     ],
-    'import.apply': ([list]) => ({ hosts: Array.isArray(list) ? list.length : 0, keys: 0, skipped: [] }),
+    // spec/import.md §2 의 단순 흉내: 폴더·하위 폴더를 찾거나 만들고, 서버를 넣고(환경은 이름 앞머리), 경유 서버 주소를 잇는다. 키 파일은 읽지 않는다.
+    'import.apply': ([list, folder]) => {
+      const items = (Array.isArray(list) ? list : []) as ImportCandidate[];
+      const groups = [...store.groups];
+      const hosts = [...store.hosts];
+      const skipped: string[] = [];
+      const findOrMake = (parentId: string | null, name: string) => {
+        const g = groups.find((x) => (x.parentId ?? null) === parentId && x.name === name);
+        if (g) return g.id;
+        const id = `g-imp-${++seq}`;
+        groups.push({ id, parentId, name, env: 'none', sort: groups.length });
+        return id;
+      };
+      const top = String(folder ?? '').trim() ? findOrMake(null, String(folder).trim()) : null;
+      const made: Store['hosts'] = [];
+      for (const c of items) {
+        let gid = top;
+        for (const name of c.folderPath ?? []) if (name) gid = findOrMake(gid, name);
+        const h = c.host ?? {};
+        const nm = c.name.toLowerCase();
+        const env = /^(prod|prd|live|운영)/.test(nm) ? 'prod' : /^(stg|stage|staging|func|기능)/.test(nm) ? 'stage' : /^(perf|성능)/.test(nm) ? 'perf' : /^(dev|test|개발)/.test(nm) ? 'dev' : h.protocol === 'serial' ? 'device' : 'none';
+        const nh = {
+          id: `h-imp-${++seq}`, groupId: gid, alias: h.alias || c.name, protocol: h.protocol || 'ssh', host: h.host || '', port: h.port || 22,
+          username: h.username || '', authType: h.authType === 'key' ? 'agent' : 'password', tags: [c.source], encoding: h.encoding || 'utf-8',
+          termType: h.termType || 'xterm-256color', keepaliveSec: h.keepaliveSec || 30, forwards: h.forwards ?? [], sort: hosts.length, env,
+          ...(h.serial ? { serial: h.serial } : {}), ...(h.notes ? { notes: h.notes } : {}),
+        } as Store['hosts'][number];
+        hosts.push(nh);
+        made.push(nh);
+      }
+      items.forEach((c, i) => {
+        if (!c.jumpVia) return;
+        const j = made.find((x) => x.host === c.jumpVia) ?? hosts.find((x) => x.host === c.jumpVia);
+        if (j && j.id !== made[i].id) made[i].jumpHostId = j.id;
+        else skipped.push(`${c.name}: 점프 호스트 ${c.jumpVia} 를 찾지 못해 직접 접속으로 등록`);
+      });
+      store = { ...store, groups, hosts };
+      emit('store.changed');
+      return { hosts: items.length, keys: 0, skipped };
+    },
     'sync.run': () => ({ state: 'ok', lastSync: Date.now(), changed: false }),
     'update.check': () => ({ status: 'latest' }),
     'update.install': () => ({ started: false }),
-    'backup.export': () => false,
+    // 저장 창 대신 정해진 예시 경로로 저장한 것처럼(화면 촬영용).
+    'backup.export': () => 'C:\\Users\\demo\\Documents\\dariterm-backup-2026-12-05.dtbackup',
     'backup.import': () => false,
     // SFTP 채널(fakeSftp.ts). 세션 목록은 이 파일의 sessions 를 그대로 쓴다.
     ...createFakeSftp({
       sessionOf: (id) => sessions.get(id),
       emit: (event, info) => emit(event, info),
+      ask: (req) =>
+        new Promise((resolve) => {
+          const requestId = `rq-${++seq}`;
+          pending.set(requestId, resolve);
+          emit('ui.request', { ...req, requestId });
+        }),
     }),
   };
 
@@ -495,15 +687,25 @@ export function createFakeBackend(): Backend {
         }
         const szCmd = (lines.get(sessionId) ?? '').trim();
         lines.set(sessionId, '');
-        const szOut = szCmd === '' ? '' : (DEMO_OUTPUT[szCmd] ?? `${szCmd}: command not found (demo)`) + '\r\n';
-        emit('session.data', sessionId, '\r\n' + szOut + DEMO_PROMPT);
+        const info = sessions.get(sessionId);
+        const ctx = info ?? { protocol: 'ssh', title: 'web-prod-01', target: 'deploy@web-prod-01:22' };
+        // 출력이 빈 명령(cd 등)은 빈 줄 없이 프롬프트만.
+        const szRes = szCmd === '' ? '' : demoOutput(szCmd, ctx) ?? `${szCmd}: command not found (demo)`;
+        const szOut = szRes ? szRes + '\r\n' : '';
+        // 실제 서버처럼 명령 출력은 입력 호출이 끝난 뒤에 온다 — 같은 호출 안에서 돌려주면
+        // 출력을 기다리는 매크로가 단계를 넘기기 전에 출력을 받아 같은 단계를 되풀이한다.
+        const szShow = '\r\n' + szOut + (info ? promptFor(info) : DEMO_PROMPT);
+        queueMicrotask(() => emit('session.data', sessionId, szShow));
       }
     },
     termResize() {
       /* 가짜 백엔드: 크기 변경은 무시 */
     },
-    reply() {
-      /* 가짜 백엔드: ui.request 를 만들지 않으므로 답할 것이 없다 */
+    reply(requestId, value) {
+      // 가짜 백엔드는 SFTP 이어 보내기 질문(ui.request kind resume)만 만든다.
+      const r = pending.get(requestId);
+      pending.delete(requestId);
+      r?.(value);
     },
     on(event, handler) {
       let set = listeners.get(event);

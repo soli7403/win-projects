@@ -16,3 +16,5 @@ build/windows/installer/resources/license.txt
 build/msix-layout/
 # 배포 결과물(MSIX·설치 파일, 버전별로 쌓임 — tools/msix.ps1·installer.ps1)
 build/dist/
+# 사용법 영상 결과물(크다 — 대본·자막·설명문만 docs/video 에 커밋, D195)
+build/video/
