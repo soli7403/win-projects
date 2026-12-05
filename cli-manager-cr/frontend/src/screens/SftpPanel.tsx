@@ -239,7 +239,9 @@ export function SftpPanel({ group, onClose }: { group?: 0 | 1; onClose?: () => v
 
   let status: { text: string; sub?: string } | null = null;
   if (!sid) status = { text: tr('sftp.selectSession') };
-  else if (!sftpOk) status = { text: tr('sftp.unsupported'), sub: tr('sftp.protoSession', { proto: info!.protocol.toUpperCase() }) };
+  // 칸이 가리키는 세션이 막 닫혀(또는 아직 등록 전이라) 목록에 없을 때 — info 를 읽으면 화면 전체가 오류로 바뀐다.
+  else if (!info) status = { text: tr('sftp.waitConnect') };
+  else if (!sftpOk) status = { text: tr('sftp.unsupported'), sub: tr('sftp.protoSession', { proto: info.protocol.toUpperCase() }) };
   else if (!connected) status = { text: tr('sftp.waitConnect') };
 
   return (
