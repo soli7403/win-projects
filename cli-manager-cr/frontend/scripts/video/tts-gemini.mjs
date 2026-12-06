@@ -119,50 +119,62 @@ export function splitPcm(pcm, texts, rate = 24000) {
   const pauses = inner.reduce((x, y) => x + y, 0) + (n - 1);
   const cps = totalChars / Math.max(1, (last - first) * 0.02 - pauses * 1.0); // 초당 글자 수
   const weight = chars.map((c, k) => c + inner[k] * cps);
-  const wTotal = weight.reduce((x, y) => x + y, 0) + (n - 1) * cps;
-  const expect = [];
-  let acc = 0;
-  for (let k = 0; k < n - 1; k++) {
-    acc += weight[k] + cps * 0.5;
-    expect.push(first + ((last - first) * acc) / wTotal);
-    acc += cps * 0.5;
-  }
-  const mid = (r) => (r.a + r.b) / 2;
-  const sigma = 75; // 1.5초(창 단위)
-  const cost = (r, k) => ((mid(r) - expect[k]) / sigma) ** 2 + Math.max(0, 50 - (r.b - r.a)) / 12.5;
-  // dp[k][j]: k 번째 경계를 후보 j 로 둘 때 최소 비용(경계는 시각 순).
+  // 문단마다 길이가 글자 몫에 맞는지로 경계를 고른다(앞 오차가 뒤로 번지지 않게). 쉼이 짧을수록 벌점.
+  // 문단 사이 쉼 길이는 모델마다 달라 전체 배율(scale)은 고른 경계로 실제 길이를 재어 몇 번 다시 맞춘다.
+  const base = weight.map((w) => (w / cps) * 50); // 창 단위 예상 길이
+  const pz = (r) => Math.max(0, 50 - (r.b - r.a)) / 12.5;
   const m = cand.length;
-  const dp = Array.from({ length: n - 1 }, () => new Float64Array(m).fill(Infinity));
-  const from = Array.from({ length: n - 1 }, () => new Int32Array(m).fill(-1));
-  for (let j = 0; j < m; j++) dp[0][j] = cost(cand[j], 0);
-  for (let k = 1; k < n - 1; k++) {
+  const solve = (scale) => {
+    const segCost = (a, b, k) => (Math.log(Math.max(1, b - a) / (base[k] * scale)) / 0.25) ** 2;
+    const dp = Array.from({ length: n - 1 }, () => new Float64Array(m).fill(Infinity));
+    const from = Array.from({ length: n - 1 }, () => new Int32Array(m).fill(-1));
+    for (let j = 0; j < m; j++) dp[0][j] = segCost(first, cand[j].a, 0) + pz(cand[j]);
+    for (let k = 1; k < n - 1; k++) {
+      for (let j = k; j < m; j++) {
+        for (let i = k - 1; i < j; i++) {
+          if (dp[k - 1][i] === Infinity) continue;
+          const v = dp[k - 1][i] + segCost(cand[i].b, cand[j].a, k) + pz(cand[j]);
+          if (v < dp[k][j]) {
+            dp[k][j] = v;
+            from[k][j] = i;
+          }
+        }
+      }
+    }
+    let j = -1;
     let best = Infinity;
-    let bi = -1;
-    for (let j = 1; j < m; j++) {
-      if (dp[k - 1][j - 1] < best) {
-        best = dp[k - 1][j - 1];
-        bi = j - 1;
-      }
-      if (bi >= 0 && best < Infinity) {
-        dp[k][j] = best + cost(cand[j], k);
-        from[k][j] = bi;
+    for (let x = 0; x < m; x++) {
+      const v = dp[n - 2][x] + segCost(cand[x].b, last, n - 1);
+      if (v < best) {
+        best = v;
+        j = x;
       }
     }
-  }
-  let j = -1;
-  let best = Infinity;
-  for (let x = 0; x < m; x++) {
-    if (dp[n - 2][x] < best) {
-      best = dp[n - 2][x];
-      j = x;
+    if (j < 0) return null;
+    const cuts = new Array(n - 1);
+    for (let k = n - 2; k >= 0; k--) {
+      cuts[k] = cand[j];
+      j = from[k][j];
     }
+    return { cuts, best };
+  };
+  // 배율을 몇 군데서 시작해 각각 맞춘 뒤 비용이 가장 낮은 것을 쓴다(한 곳에서만 시작하면 엉뚱한 쉼에 머물 수 있다).
+  let pick = null;
+  for (const start of [1, 0.85, 0.7, 0.55]) {
+    let scale = start;
+    let r = null;
+    for (let it = 0; it < 6; it++) {
+      r = solve(scale);
+      if (!r) break;
+      const speech = last - first - r.cuts.reduce((s, c) => s + (c.b - c.a), 0);
+      const next = speech / base.reduce((x, y) => x + y, 0);
+      if (Math.abs(next - scale) < 0.01) break;
+      scale = next;
+    }
+    if (r && (!pick || r.best < pick.best)) pick = r;
   }
-  if (j < 0) return null;
-  const cuts = new Array(n - 1);
-  for (let k = n - 2; k >= 0; k--) {
-    cuts[k] = cand[j];
-    j = from[k][j];
-  }
+  if (!pick) return null;
+  const cuts = pick.cuts;
   const pad = 3; // 앞뒤 60ms 남김
   const segs = [];
   for (let k = 0; k < n; k++) {
