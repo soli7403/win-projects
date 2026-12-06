@@ -6,6 +6,16 @@
 
 ## ✅ ACTIVE
 
+### KI-028: `TestStartStreamMonitor` 가 전체 시험 부하에서 가끔 시간 초과
+- **Status**: active
+- **Severity**: low (시험만 — 앱 동작과 무관)
+- **Module**: internal/sshconn/keygen_test.go (`TestStartStreamMonitor`)
+- **Trigger areas**: `go test -race ./...` 전체 실행, 배포 전 검증
+- **증상**: 2026-12-06 1.3.0 다시 빌드 전 검증에서 `samples = []` 로 실패(10.25초). 같은 시험만 `-count=5` 로 돌리면 모두 통과.
+- **원인(추정)**: 시험 안 exec 서버로 모니터 표본 3개를 10초 안에 받기를 기다리는데, `-race` 전체 실행에서 다른 꾸러미와 CPU 를 나누면 첫 표본이 늦다.
+- **할 일**: 기다리는 시간을 늘리거나 표본 주기를 시험용으로 줄인다.
+- **History**: 2026-12-06 발견(active).
+
 ### KI-023: 명령 모음의 일반 명령은 운영 서버에서도 위험 명령 확인 없이 실행됨
 - **Status**: active
 - **Severity**: medium (명세대로의 동작 — 명세 빈틈 후보)
