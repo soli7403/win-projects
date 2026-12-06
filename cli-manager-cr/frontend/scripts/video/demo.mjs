@@ -28,7 +28,7 @@ const host = (id, over) => ({
 let n = 0;
 const uid = (p) => `demo-${p}-${++n}`;
 
-export function demoData(lang, theme, cred) {
+export function demoData(lang, theme, cred, mac = false) {
   const tx = TEXT[lang] ?? TEXT.en;
   const now = Date.now();
   const os = (name, detail) => ({ name, detail, readAt: now - 3_600_000 });
@@ -68,7 +68,7 @@ export function demoData(lang, theme, cred) {
         host(ID.bastion, { groupId: ID.gProd, alias: 'bastion', host: 'bastion.example.com', username: 'ops', authType: 'agent', lastUsedAt: now - 7_200_000, sort: 5 }),
         host(ID.stg, { groupId: ID.gStage, alias: 'stg-app-01', host: '192.168.10.50', username: 'dev', env: 'dev', lastUsedAt: now - 86_400_000, sort: 6 }),
         host(ID.sw, { groupId: ID.gNet, alias: 'core-switch', protocol: 'telnet', host: '10.0.9.1', port: 23, authType: 'ask', env: 'device', sort: 7 }),
-        host(ID.local, { alias: 'PowerShell', protocol: 'local', host: '', port: 0, local: { shell: 'pwsh.exe', cwd: '' }, lastUsedAt: now - 1_800_000, sort: 8 }),
+        host(ID.local, { alias: mac ? 'zsh' : 'PowerShell', protocol: 'local', host: '', port: 0, local: { shell: mac ? '/bin/zsh' : 'pwsh.exe', cwd: '' }, lastUsedAt: now - 1_800_000, sort: 8 }),
       ],
       snippets: [
         { id: uid('s'), name: tx.snDisk, body: 'df -h', sendEnter: true },
@@ -103,7 +103,7 @@ export async function seed(stage, theme = 'dark', { empty = false } = {}) {
     const su = await h.invoke('cred.save', [{ name: 'sudo (web-prod-01)', kind: 'password', username: 'root', password: 'not-a-real-password' }]);
     return { deploy: deploy.id, su: su.id };
   });
-  const data = demoData(stage.lang, theme, cred);
+  const data = demoData(stage.lang, theme, cred, stage.mac);
   if (empty) Object.assign(data.store, { groups: [], hosts: [] });
   await stage.h(async (h, d) => {
     await h.app.getState().patchStore(d.store);

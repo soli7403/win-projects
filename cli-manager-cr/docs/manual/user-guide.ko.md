@@ -3,6 +3,7 @@
 DariTerm 은 서버에 접속해 일하는 사람을 위한 터미널 프로그램입니다. SSH·Telnet·시리얼 장비·내 PC 의 터미널(cmd, PowerShell, WSL)을 한 창에서 탭과 창 나누기로 함께 쓸 수 있고, 서버 비밀번호와 키는 암호화해 내 PC 에만 저장합니다.
 
 > 이 설명서는 버전 1.3.0 기준입니다. English: [user-guide.en.md](./user-guide.en.md)
+> 맥(macOS)에서 쓰는 분은 맨 끝 [부록: 맥(macOS)에서 쓰기](#부록-맥macos에서-쓰기)를 먼저 보세요 — 본문의 Ctrl 은 맥에서 ⌘ 입니다. 맥 판 PDF: `DariTerm-user-manual-macos.ko.pdf`
 
 ---
 
@@ -284,3 +285,39 @@ SSH 로 연결한 서버의 CPU·메모리를 별도 창에서 그래프로 봅�
 | F11 | 창 최대화/복원 |
 
 © 2026 YangHun Lee (kai). All rights reserved.
+
+---
+
+## 부록: 맥(macOS)에서 쓰기
+
+맥 판(Apple Silicon)은 Windows 판과 기능이 같습니다. 다른 점만 모았습니다.
+
+### 설치·업데이트·지우기
+1. 받은 `DariTerm-<버전>-macos-arm64.zip` 을 풀고 **DariTerm** 을 **응용 프로그램** 폴더로 끌어 옮깁니다.
+2. 아직 Apple 공증 전이라 처음 열면 "열 수 없음" 경고가 뜹니다. **시스템 설정 > 개인정보 보호 및 보안** 아래쪽의 [그래도 열기]를 누르면 다음부터는 묻지 않습니다. 터미널에서 `xattr -dr com.apple.quarantine /Applications/DariTerm.app` 을 실행해도 됩니다.
+3. 새 버전도 zip 을 받아 응용 프로그램 폴더의 앱을 바꿔 넣습니다(맥 판은 업데이트를 스스로 확인하지 않습니다).
+4. 지울 때는 앱을 휴지통으로 옮깁니다. 서버 목록·설정·암호화 계정은 `~/Library/Application Support/DariTerm/data` 에 남습니다.
+
+### 키
+| Windows | 맥 | 하는 일 |
+|---|---|---|
+| Ctrl+… (앱 단축키) | ⌘… | 빠른 연결 ⌘K, 찾기 ⇧⌘F, 파일 창 ⇧⌘S, 일괄 입력 ⇧⌘B 등 |
+| Ctrl+Alt+T | ⌥⌘T | 새 로컬 터미널 |
+| Alt+방향키 | ⌥방향키 | 창 이동 |
+| Ctrl+Tab | ⌃Tab | 탭 이동 |
+| Ctrl+V / Ctrl+Alt+V / Ctrl+Shift+C | ⌘V / ⌥⌘V / ⌘C | 붙여넣기 / 그림 붙여넣기 / 복사 |
+| Ctrl+C·Ctrl+R 등 (셸) | ⌃C·⌃R 등 | ⌃(Control) 은 그대로 서버로 갑니다 |
+| Delete | ⌘⌫ | 서버·파일 지우기(목록에서) |
+| Ctrl+클릭 / Ctrl+휠 | ⌘+클릭 / ⌘+휠 | 링크 열기 / 글자 크기 |
+| F11 | ⌃⌘F | 전체 화면(윈도우 메뉴) |
+| — | ⌘Q / ⌘H / ⌘M | 끝내기(연결이 있으면 먼저 묻습니다) / 가리기 / 최소화 |
+
+### Windows 판과 다른 점
+- **로컬 터미널**: 기본 셸(zsh 등)을 로그인 셸로 띄워 터미널 앱과 같은 PATH(Homebrew 포함)를 씁니다.
+- **보관함 열기**: 설정 > 보안 > **macOS 키체인으로 열기**. 앱을 새로 받아 바꾸면 키체인이 허용을 다시 물을 수 있습니다 — [항상 허용].
+- **자동 잠금**: 입력이 없는 시간과 맥 화면 잠금(⌃⌘Q)을 따릅니다.
+- **알림**: 출력 트리거 알림은 맥 알림 센터로 옵니다(처음 한 번 허용을 묻습니다).
+- **가져오기**: SecureCRT, `~/.ssh/config`, Xshell 내보내기 파일(.xts), AWS. PuTTY 세션은 Windows 에만 있어 읽지 않습니다.
+- **SSH 에이전트**: 맥의 ssh-agent(`SSH_AUTH_SOCK`)를 씁니다 — `ssh-add --apple-use-keychain ~/.ssh/id_ed25519`.
+- **시리얼**: 포트는 `/dev/cu.usbserial-…` 처럼 `cu.` 로 시작하는 장치를 고릅니다.
+- **파일 끌어 놓기**: 탐색기 대신 Finder 에서 끌어 놓습니다. 화면 캡처를 서버로 보내려면 ⌃⇧⌘4 로 클립보드에 찍은 뒤 ⌘V.

@@ -19,6 +19,8 @@
 //   npm run help:capture -- --langs ko --only proxy,forward
 //   npm run help:capture -- --theme light --headed
 //
+//   npm run help:capture -- --mac        (맥에서: 맥 웹뷰 엔진 WebKit 으로 맥 판 화면을 찍어 img/<언어>/mac/<id>.png, D210)
+//
 //   npm run help:capture -- --copy-to ../docs/import-plans/2026-11-27-18-help-sort-faq-images/img
 //
 // 옵션: --langs ko,en  --only id,id  --theme dark|light  --headed(창을 보이며)  --port 5299
@@ -28,7 +30,7 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromium } from 'playwright-core';
+import { chromium, webkit } from 'playwright-core';
 import { createServer } from 'vite';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -39,7 +41,7 @@ const VIEW = { width: 1280, height: 820 };
 
 // ── 옵션 ─────────────────────────────────────────────────────────────
 function parseArgs(argv) {
-  const opt = { langs: ['ko', 'en'], only: null, theme: 'dark', headed: false, port: 5299, copyTo: null };
+  const opt = { langs: ['ko', 'en'], only: null, theme: 'dark', headed: false, port: 5299, copyTo: null, mac: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     const next = () => {
@@ -51,6 +53,7 @@ function parseArgs(argv) {
     else if (a === '--only') opt.only = new Set(next().split(',').map((s) => s.trim()).filter(Boolean));
     else if (a === '--theme') opt.theme = next() === 'light' ? 'light' : 'dark';
     else if (a === '--headed') opt.headed = true;
+    else if (a === '--mac') opt.mac = true;
     else if (a === '--port') opt.port = Number(next());
     else if (a === '--copy-to') opt.copyTo = path.resolve(next());
     else throw new Error(`unknown option: ${a}`);
@@ -86,7 +89,7 @@ function baseHost(id, over) {
   };
 }
 
-function demoData(lang, theme, cred) {
+function demoData(lang, theme, cred, mac = false) {
   const tx = textFor(lang);
   const now = Date.now();
   const rule = (over) => ({ id: randomUUID(), regex: false, caseSensitive: false, notify: false, sound: false, replyOn: false, reply: '', replyEnter: false, enabled: true, ...over });
@@ -124,7 +127,7 @@ function demoData(lang, theme, cred) {
         baseHost(ID.bastion, { groupId: ID.gSvc, alias: 'bastion', host: 'bastion.example.com', username: 'ops', authType: 'agent', sort: 3 }),
         baseHost(ID.dev, { groupId: ID.gDev, alias: 'dev-01', host: '192.168.0.50', username: 'dev', env: 'dev', sort: 4 }),
         baseHost(ID.sw, { alias: 'core-switch', protocol: 'telnet', host: '10.0.1.1', port: 23, authType: 'ask', env: 'device', sort: 5 }),
-        baseHost(ID.local, { alias: 'PowerShell', protocol: 'local', host: '', port: 0, local: { shell: 'pwsh.exe', cwd: '' }, sort: 6 }),
+        baseHost(ID.local, { alias: mac ? 'zsh' : 'PowerShell', protocol: 'local', host: '', port: 0, local: { shell: mac ? '/bin/zsh' : 'pwsh.exe', cwd: '' }, sort: 6 }),
       ],
       snippets: [
         { id: randomUUID(), name: tx.snDisk, body: 'df -h', sendEnter: true },
@@ -219,7 +222,7 @@ async function captureLang(browser, url, lang, opt) {
       const su = await h.invoke('cred.save', [{ name: 'su root (web-01)', kind: 'password', username: 'root', password: 'not-a-real-password' }]);
       return { deploy: deploy.id, su: su.id };
     });
-    const data = demoData(lang, opt.theme, cred);
+    const data = demoData(lang, opt.theme, cred, opt.mac);
     await page.evaluate(async (d) => {
       const h = window.__dtHelpCapture;
       await h.app.getState().patchStore(d.store);
@@ -228,7 +231,7 @@ async function captureLang(browser, url, lang, opt) {
     }, data);
     await page.waitForSelector('.sidebar', { timeout: 15_000 });
 
-    const dir = path.join(OUT_DIR, lang);
+    const dir = opt.mac ? path.join(OUT_DIR, lang, 'mac') : path.join(OUT_DIR, lang);
     fs.mkdirSync(dir, { recursive: true });
     const written = [];
     for (const s of SHOTS) {
@@ -262,7 +265,7 @@ async function captureLang(browser, url, lang, opt) {
         await el.screenshot({ path: file, animations: 'disabled', caret: 'hide' });
       }
       written.push(file);
-      console.log(`  ${lang}/${s.id}.png`);
+      console.log(`  ${path.relative(OUT_DIR, file)}`);
     }
     if (errors.length) console.warn(`  page errors (${lang}): ${errors.join(' | ')}`);
     return written;
@@ -285,7 +288,8 @@ async function main() {
     await server.listen();
     const url = server.resolvedUrls?.local?.[0];
     if (!url) throw new Error('vite dev server has no local URL');
-    browser = await chromium.launch({ channel: 'msedge', headless: !opt.headed });
+    // 맥 판: 앱과 같은 WebKit(맥에서 navigator.platform 이 Mac 이라 화면이 맥 표기·맥 문구로 그려진다). Windows 판: 설치된 Edge.
+    browser = opt.mac ? await webkit.launch({ headless: !opt.headed }) : await chromium.launch({ channel: 'msedge', headless: !opt.headed });
     const written = [];
     for (const lang of opt.langs) written.push(...(await captureLang(browser, url, lang, opt)));
     console.log(`done: ${written.length} images → ${path.relative(process.cwd(), OUT_DIR)}`);

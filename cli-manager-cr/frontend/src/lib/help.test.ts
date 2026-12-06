@@ -2,10 +2,10 @@
 import { describe, expect, it } from 'vitest';
 import ko from '../../../locales/help/ko.md?raw';
 import en from '../../../locales/help/en.md?raw';
-import { helpFor, markParts, parseHelp, searchHelp, searchTerms, SETTINGS_HELP_TOPIC, type HelpBlock, type HelpTopic } from './help';
+import { forPlatform, helpFor, markParts, parseHelp, searchHelp, searchTerms, SETTINGS_HELP_TOPIC, type HelpBlock, type HelpTopic } from './help';
 
-const kt = parseHelp(ko);
-const et = parseHelp(en);
+const kt = parseHelp(forPlatform(ko, false)); // Windows 판 본문(D210)
+const et = parseHelp(forPlatform(en, false));
 const byId = (list: HelpTopic[], id: string) => list.find((x) => x.id === id)!;
 
 describe('본문 (D155)', () => {

@@ -1,21 +1,39 @@
 // 사용자 매뉴얼 PDF 만들기: docs/scenarios.md(동작 시나리오 원문) + 그림(docs/manual/img) → HTML → PDF(Edge).
-// 사용: 저장소 루트에서  node tools/manual/build.mjs [ko|en]   (기본 ko)
-// 결과: docs/manual/DariTerm-user-manual.<언어>.html / .pdf
-//   ko: 원문 docs/scenarios.md, 그림 docs/manual/img
-//   en: 원문 docs/scenarios.en.md, 그림 docs/manual/img-en
-// 그림은 Windows 판 화면을 예시 데이터로 찍는다(D195): frontend 에서 npm run manual:figures
+// 사용: 저장소 루트에서  node tools/manual/build.mjs [ko|en] [--mac]   (기본 ko, Windows 판)
+// 결과: docs/manual/DariTerm-user-manual.<언어>.html / .pdf  (맥 판: DariTerm-user-manual-macos.<언어>.html / .pdf)
+//   ko: 원문 docs/scenarios.md, 그림 docs/manual/img (맥 판 img-mac)
+//   en: 원문 docs/scenarios.en.md, 그림 docs/manual/img-en (맥 판 img-en-mac)
+// 그림은 예시 데이터로 찍는다(D195): frontend 에서 npm run manual:figures (맥 판은 맥에서 -- --mac)
+// 맥 판(D212): 원문의 "::: win" / "::: mac" 구역을 고르고 단축키를 ⌘ 기호로 — 도움말과 같은 규칙(frontend/src/lib/platformText.ts).
+// PDF 는 Windows 에서 Edge, 맥에서 Chrome(없으면 Edge)으로 만든다.
 import fs from 'node:fs';
 import path from 'node:path';
 import url from 'node:url';
 import { execFileSync, spawn } from 'node:child_process';
 
-const LANG = process.argv[2] === 'en' ? 'en' : 'ko';
+const ARGS = process.argv.slice(2);
+const LANG = ARGS.includes('en') ? 'en' : 'ko';
+const MAC = ARGS.includes('--mac');
 const root = path.resolve(path.dirname(url.fileURLToPath(import.meta.url)), '..', '..');
-const md = fs.readFileSync(path.join(root, 'docs', LANG === 'en' ? 'scenarios.en.md' : 'scenarios.md'), 'utf8');
+
+// 운영체제별 글 고르기·맥 단축키 표기는 화면 코드와 같은 모듈을 vite 로 읽어 쓴다(규칙이 한 곳에 있게).
+const { createServer } = await import(url.pathToFileURL(path.join(root, 'frontend', 'node_modules', 'vite', 'dist', 'node', 'index.js')).href);
+const vite = await createServer({ root: path.join(root, 'frontend'), configFile: false, logLevel: 'error', server: { middlewareMode: true }, appType: 'custom', optimizeDeps: { noDiscovery: true } });
+let forPlatform, macKeyText;
+try {
+  ({ forPlatform } = await vite.ssrLoadModule('/src/lib/platformText.ts'));
+  ({ macKeyText } = await vite.ssrLoadModule('/src/lib/keys.ts'));
+} finally {
+  await vite.close();
+}
+const keyText = (s) => (MAC ? macKeyText(s, true) : s);
+
+const md = forPlatform(fs.readFileSync(path.join(root, 'docs', LANG === 'en' ? 'scenarios.en.md' : 'scenarios.md'), 'utf8'), MAC);
 const outDir = path.join(root, 'docs', 'manual');
-const htmlPath = path.join(outDir, `DariTerm-user-manual.${LANG}.html`);
-const pdfPath = path.join(outDir, `DariTerm-user-manual.${LANG}.pdf`);
-const IMG_DIR = LANG === 'en' ? 'img-en' : 'img';
+const BASE = MAC ? 'DariTerm-user-manual-macos' : 'DariTerm-user-manual';
+const htmlPath = path.join(outDir, `${BASE}.${LANG}.html`);
+const pdfPath = path.join(outDir, `${BASE}.${LANG}.pdf`);
+const IMG_DIR = (LANG === 'en' ? 'img-en' : 'img') + (MAC ? '-mac' : '');
 
 // 표지·머리말·꼬리말 문구.
 const TEXT = {
@@ -32,6 +50,20 @@ const TEXT = {
     foot: '© 2026 YangHun Lee (kai). All rights reserved. · Business license inquiries: soli97403@gmail.com',
   },
 }[LANG];
+if (MAC) {
+  Object.assign(TEXT, {
+    ko: {
+      title: 'DariTerm 사용자 매뉴얼 (macOS)',
+      meta: '대상: macOS (Apple Silicon) · 기준 버전: 1.3.0 (2026-12-06) · 게시자: YangHun Lee · 구성: 24개 영역 + 단축키 부록',
+      note: '이 설명서는 맥(macOS) 판 DariTerm 기준입니다. 앱 단축키는 Windows 판의 Ctrl 자리에 ⌘ 를 쓰고, ⌃(Control)은 그대로 서버로 갑니다. 각 표는 "상황 → 하는 일 → 앱 동작" 순서입니다. 화면 그림은 예시 데이터로 만든 것이며, 서버 이름·주소는 실제가 아닙니다.',
+    },
+    en: {
+      title: 'DariTerm User Manual (macOS)',
+      meta: 'For macOS (Apple Silicon) · Version 1.3.0 (2026-12-06) · Publisher: YangHun Lee · 24 areas + shortcut appendix',
+      note: 'This manual covers DariTerm for macOS. App shortcuts use ⌘ where the Windows version uses Ctrl; ⌃ (Control) still goes to the server. Each table reads "situation → what you do → what the app does". Screenshots use sample data; server names and addresses are not real.',
+    },
+  }[LANG]);
+}
 
 const CHAPTERS_EN = {
   1: { intro: 'Install with the Windows installer. The first launch takes four steps: language → usage → app lock password → recovery code. The recovery code is shown only once, so keep it somewhere safe.', figs: [['fig1-language.png', 'Figure 1 · Choosing the language on first launch (Windows language preselected)']] },
@@ -59,7 +91,23 @@ const CHAPTERS_KO = {
   23: { intro: 'SSH 창 머리의 모니터 아이콘을 누르면 별도 창에서 CPU·메모리·디스크를 봅니다(최대 6대). 별개 채널로 읽으므로 터미널에는 아무것도 입력하지 않습니다.', figs: [['fig9-monitor.png', '그림 9 · 서버 모니터링 창 (예시 데이터)']] },
   24: { intro: '창 머리의 통합 로그 아이콘을 누르면 최대 4개 창의 출력을 한 창에 받은 순서대로 섞어 보여 줍니다. 줄마다 받은 시각과 창 이름이 붙습니다.', figs: [['fig10-merged-log.png', '그림 10 · 통합 로그 창 (예시 데이터)']] },
 };
-const CHAPTERS = LANG === 'en' ? CHAPTERS_EN : CHAPTERS_KO;
+// 맥 판에서 안내 글이 다른 장(설치·가져오기). 단축키 표기는 아래에서 keyText 로 바꾼다.
+const CHAPTERS_MAC = {
+  ko: {
+    1: '받은 zip 을 풀어 DariTerm 을 응용 프로그램 폴더로 옮깁니다. 아직 Apple 공증 전이라 처음 열 때 경고가 뜨면 시스템 설정 > 개인정보 보호 및 보안에서 [그래도 열기]를 누릅니다. 처음 실행하면 언어 선택 → 사용 용도 → 앱 잠금 비밀번호 → 복구 코드의 4단계를 거칩니다. 복구 코드는 이 화면에서 한 번만 보이므로 꼭 따로 보관하세요.',
+    2: '서버 비밀번호와 키는 앱 잠금 비밀번호로 암호화해 이 맥에만 저장합니다. 잠가도 연결된 세션은 그대로 두고 화면만 가립니다.',
+    10: '사이드바 [가져오기]를 누르면 SecureCRT 세션 폴더와 ~/.ssh/config 를 찾아 목록으로 보여 줍니다. Xshell 내보내기 파일(.xts)도 고를 수 있습니다. 비밀번호는 가져오지 않습니다.',
+  },
+  en: {
+    1: 'Unzip the download and move DariTerm into the Applications folder. The app is not notarized by Apple yet, so if a warning appears on first launch, click [Open Anyway] in System Settings > Privacy & Security. The first launch takes four steps: language → usage → app lock password → recovery code. The recovery code is shown only once, so keep it somewhere safe.',
+    2: 'Server passwords and keys are encrypted with the app lock password and stored only on this Mac. Locking keeps your sessions connected and just covers the screen.',
+    10: 'Click Import in the sidebar to list SecureCRT session folders and ~/.ssh/config. You can also pick an Xshell export file (.xts). Passwords are not imported.',
+  },
+}[LANG];
+const CHAPTERS = Object.fromEntries(Object.entries(LANG === 'en' ? CHAPTERS_EN : CHAPTERS_KO).map(([n, ch]) => [n, {
+  intro: keyText(MAC && CHAPTERS_MAC[n] ? CHAPTERS_MAC[n] : ch.intro),
+  figs: ch.figs.map(([file, cap]) => [file, keyText(MAC ? cap.replace(/Windows/g, 'macOS') : cap)]),
+}]));
 
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 function inline(s) {
@@ -72,7 +120,8 @@ function inline(s) {
   return esc(s)
     .replace(/`([^`]+)`/g, '<code>$1</code>')
     .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
-    .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '$1');
+    // 링크는 주소처럼 생긴 것만(./ ../ / http(s): #) 글자로 — "[단추](설명)" 처럼 단추 이름 뒤 괄호 설명은 그대로 둔다(D212).
+    .replace(/\[([^\]]+)\]\(((?:\.{0,2}\/|https?:|#)[^)\s]*)\)/g, '$1');
 }
 
 const lines = md.split(/\r?\n/);
@@ -115,7 +164,7 @@ while (i < lines.length) {
 const html = `<!doctype html><html lang="${LANG}"><head><meta charset="utf-8"><title>${TEXT.title}</title>
 <style>
 @page { size: A4; margin: 16mm 14mm 18mm; }
-body { font-family: 'Malgun Gothic', 'Segoe UI', sans-serif; color: #1f2937; font-size: 10.5pt; line-height: 1.55; }
+body { font-family: 'Malgun Gothic', 'Segoe UI', 'Apple SD Gothic Neo', -apple-system, sans-serif; color: #1f2937; font-size: 10.5pt; line-height: 1.55; }
 .cover { border-bottom: 3px solid #1e3a8a; padding-bottom: 10px; margin-bottom: 14px; }
 .kicker { color: #2563eb; font-weight: 700; font-size: 10pt; letter-spacing: .04em; }
 h1 { font-size: 24pt; margin: 4px 0; color: #0f172a; }
@@ -132,7 +181,7 @@ td { border: 1px solid #cbd5e1; padding: 5px 7px; vertical-align: top; }
 th:first-child, td:first-child { white-space: nowrap; width: 1%; }
 td:nth-child(2) { width: 17%; } td:nth-child(3) { width: 24%; }
 tr { break-inside: avoid; } tbody tr:nth-child(even) td { background: #f8fafc; }
-code { font-family: Consolas, monospace; background: #f1f5f9; border: 1px solid #e2e8f0; border-radius: 3px; padding: 0 3px; font-size: 9pt; }
+code { font-family: Consolas, 'SF Mono', Menlo, monospace; background: #f1f5f9; border: 1px solid #e2e8f0; border-radius: 3px; padding: 0 3px; font-size: 9pt; }
 .foot { margin-top: 18px; color: #64748b; font-size: 9pt; border-top: 1px solid #e2e8f0; padding-top: 6px; }
 </style></head><body>
 <div class="cover"><div class="kicker">USER MANUAL &amp; OPERATION GUIDE</div><h1>${TEXT.title}</h1>
@@ -144,7 +193,13 @@ ${body.join('\n')}
 </body></html>`;
 fs.writeFileSync(htmlPath, html, 'utf8');
 
-const edge = ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Microsoft/Edge/Application/msedge.exe'].find((p) => fs.existsSync(p));
+const edge = [
+  'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+  'C:/Program Files/Microsoft/Edge/Application/msedge.exe',
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', // 맥(D212) — 같은 Chromium 원격 디버깅
+  '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
+].find((p) => fs.existsSync(p));
+if (!edge) throw new Error('PDF 를 만들 Edge·Chrome 이 없다');
 // PDF 는 원격 디버깅(CDP) Page.printToPDF 로 만든다. Edge 158 에서 명령줄 --print-to-pdf 가 파일을 쓰지 않고 끝나는 일이 있었다(2026-12-04).
 // 임시 프로필을 따로 주어 떠 있는 Edge 와 섞이지 않게 하고, 끝나면 하위 프로세스까지 끈다.
 const prof = fs.mkdtempSync(path.join(process.env.TEMP || process.env.TMPDIR || '/tmp', 'dariterm-manual-'));

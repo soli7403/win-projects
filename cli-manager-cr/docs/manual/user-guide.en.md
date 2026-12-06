@@ -3,6 +3,7 @@
 DariTerm is a terminal app for people who work on servers. Use SSH, Telnet, serial devices and your PC's own shells (cmd, PowerShell, WSL) side by side in tabs and split panes. Server passwords and keys are encrypted and stored only on your PC.
 
 > This guide covers version 1.3.0. 한국어: [user-guide.ko.md](./user-guide.ko.md)
+> On a Mac, read [Appendix: Using DariTerm on a Mac](#appendix-using-dariterm-on-a-mac) first — Ctrl in this guide is ⌘ on a Mac. Mac PDF: `DariTerm-user-manual-macos.en.pdf`
 
 ---
 
@@ -284,3 +285,39 @@ These are the **default keys**. In Settings > Shortcuts you can change or clear 
 | F11 | Maximize/restore window |
 
 © 2026 YangHun Lee (kai). All rights reserved.
+
+---
+
+## Appendix: Using DariTerm on a Mac
+
+The Mac version (Apple Silicon) has the same features as the Windows version. Only the differences are listed here.
+
+### Install, update, remove
+1. Unzip the downloaded `DariTerm-<version>-macos-arm64.zip` and drag **DariTerm** into the **Applications** folder.
+2. The app is not notarized by Apple yet, so the first launch shows a "cannot be opened" warning. Click [Open Anyway] at the bottom of **System Settings > Privacy & Security**; it will not ask again. You can also run `xattr -dr com.apple.quarantine /Applications/DariTerm.app` in Terminal.
+3. Update the same way: download the new zip and replace the app in Applications (the Mac version does not check for updates by itself).
+4. To remove it, move the app to the Trash. Servers, settings and encrypted accounts stay in `~/Library/Application Support/DariTerm/data`.
+
+### Keys
+| Windows | Mac | What it does |
+|---|---|---|
+| Ctrl+… (app shortcuts) | ⌘… | Quick connect ⌘K, Find ⇧⌘F, file panel ⇧⌘S, broadcast ⇧⌘B, … |
+| Ctrl+Alt+T | ⌥⌘T | New local terminal |
+| Alt+arrow keys | ⌥arrow keys | Move between panes |
+| Ctrl+Tab | ⌃Tab | Switch tabs |
+| Ctrl+V / Ctrl+Alt+V / Ctrl+Shift+C | ⌘V / ⌥⌘V / ⌘C | Paste / paste image / copy |
+| Ctrl+C, Ctrl+R… (shell) | ⌃C, ⌃R… | ⌃ (Control) still goes to the server |
+| Delete | ⌘⌫ | Delete servers / files (in the list) |
+| Ctrl+click / Ctrl+scroll | ⌘-click / ⌘-scroll | Open link / font size |
+| F11 | ⌃⌘F | Full screen (Window menu) |
+| — | ⌘Q / ⌘H / ⌘M | Quit (asks first if sessions are connected) / Hide / Minimize |
+
+### Differences from Windows
+- **Local terminal**: starts your default shell (zsh etc.) as a login shell, with the same PATH as Terminal (Homebrew included).
+- **Vault unlock**: Settings > Security > **Unlock with macOS Keychain**. After replacing the app with a new download, Keychain may ask for access again — click [Always Allow].
+- **Auto-lock**: follows idle time and the Mac screen lock (⌃⌘Q).
+- **Notifications**: output trigger notifications go to the macOS Notification Center (macOS asks for permission once).
+- **Import**: SecureCRT, `~/.ssh/config`, Xshell export files (.xts) and AWS. PuTTY sessions exist only on Windows and are not read.
+- **SSH agent**: uses the macOS ssh-agent (`SSH_AUTH_SOCK`) — `ssh-add --apple-use-keychain ~/.ssh/id_ed25519`.
+- **Serial**: pick the device starting with `cu.`, such as `/dev/cu.usbserial-…`.
+- **Drag and drop**: drag from Finder instead of Explorer. To send a screenshot to the server, capture it to the clipboard with ⌃⇧⌘4, then press ⌘V.

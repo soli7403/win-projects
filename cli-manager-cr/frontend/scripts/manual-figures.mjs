@@ -1,29 +1,32 @@
 #!/usr/bin/env node
 // 사용자 매뉴얼 그림 fig1~10 (Windows 판, D195) — 예시 데이터로 ko·en 같은 장면을 찍는다.
 // 개발 서버(가짜 백엔드)를 Windows 11 창 틀 안에 띄워 찍는다(scripts/video/stage.mjs). 실제 서버·보관함은 읽지 않는다.
-// 쓰는 법 (frontend 폴더에서): npm run manual:figures [-- --langs ko --only fig5,fig6 --headed]
+// 쓰는 법 (frontend 폴더에서): npm run manual:figures [-- --langs ko --only fig5,fig6 --headed --mac]
 // 결과: ../docs/manual/img/<fig>.png (ko), ../docs/manual/img-en/<fig>.png (en), 1920x1080
+// --mac(맥에서, D212): 맥 창 틀·WebKit 으로 맥 판 그림 → ../docs/manual/img-mac, img-en-mac
 import path from 'node:path';
 import { ROOT, sleep, startServer, launch, openStage } from './video/stage.mjs';
 import { ID, seed, openDemoSessions, mlogRows } from './video/demo.mjs';
 
 function parseArgs(argv) {
-  const opt = { langs: ['ko', 'en'], only: null, headed: false };
+  const opt = { langs: ['ko', 'en'], only: null, headed: false, mac: false };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--langs') opt.langs = argv[++i].split(',');
     else if (argv[i] === '--only') opt.only = new Set(argv[++i].split(','));
     else if (argv[i] === '--headed') opt.headed = true;
+    else if (argv[i] === '--mac') opt.mac = true;
     else throw new Error(`모르는 옵션: ${argv[i]}`);
   }
   return opt;
 }
 
 const want = (opt, id) => !opt.only || opt.only.has(id);
-const outDir = (lang) => path.join(ROOT, 'docs', 'manual', lang === 'ko' ? 'img' : 'img-en');
+let g_bMac = false; // --mac 이면 맥 판 그림 폴더
+const outDir = (lang) => path.join(ROOT, 'docs', 'manual', (lang === 'ko' ? 'img' : 'img-en') + (g_bMac ? '-mac' : ''));
 
 /** 본창 장면(fig1~8). */
 async function mainFigures(browser, url, lang, opt) {
-  const st = await openStage(browser, url, { lang });
+  const st = await openStage(browser, url, { lang, mac: opt.mac });
   const out = (f) => path.join(outDir(lang), f);
   const L = st.L;
   try {
@@ -98,9 +101,10 @@ async function mainFigures(browser, url, lang, opt) {
         const ss = Object.values(h.ws.getState().sessions).map((e) => e.info);
         const loc = ss.find((s) => s.protocol === 'local');
         const ssh = ss.find((s) => s.protocol === 'ssh');
-        await h.invoke('sftp.copy', [loc.id, ['C:\\Users\\demo\\release-notes.md'], ssh.id, '/home/demo', false]);
+        const mac = /Mac/.test(navigator.platform);
+        await h.invoke('sftp.copy', [loc.id, [mac ? '/Users/demo/release-notes.md' : 'C:\\Users\\demo\\release-notes.md'], ssh.id, '/home/demo', false]);
         window.__dtFakeTransferMs = 600_000;
-        await h.invoke('sftp.copy', [ssh.id, ['/home/demo/backup-2026-12-04.tar.gz'], loc.id, 'C:\\Users\\demo\\Downloads', false]);
+        await h.invoke('sftp.copy', [ssh.id, ['/home/demo/backup-2026-12-04.tar.gz'], loc.id, mac ? '/Users/demo/Downloads' : 'C:\\Users\\demo\\Downloads', false]);
       });
       await sleep(1500);
       await ui((h) => { delete window.__dtFakeTransferMs; h.ui.getState().setSftpOpen(0, true); });
@@ -124,7 +128,7 @@ async function sideFigures(browser, url, lang, opt) {
   const L = (await import('node:fs')).readFileSync(path.join(ROOT, 'locales', `${lang}.json`), 'utf8');
   const T = JSON.parse(L);
   if (want(opt, 'fig9')) {
-    const st = await openStage(browser, url, { lang, view: 'monitor', title: T['be.mon.windowTitle'] });
+    const st = await openStage(browser, url, { lang, view: 'monitor', title: T['be.mon.windowTitle'], mac: opt.mac });
     try {
       const ids = await openDemoSessions(st, [{ hostId: 'h-1' }, { adhoc: { host: 'web-prod-02' } }, { adhoc: { host: 'api-prod-01' } }, { hostId: 'h-2' }, { adhoc: { host: 'cache-01' } }, { adhoc: { host: 'batch-01' } }]);
       await st.h(async (h, ids) => { window.__dtFakeMonHistoryMin = 20; for (const id of ids) await h.invoke('monitor.add', [id]); }, ids);
@@ -135,7 +139,7 @@ async function sideFigures(browser, url, lang, opt) {
     }
   }
   if (want(opt, 'fig10')) {
-    const st = await openStage(browser, url, { lang, view: 'mergedlog', title: T['be.mlog.windowTitle'] });
+    const st = await openStage(browser, url, { lang, view: 'mergedlog', title: T['be.mlog.windowTitle'], mac: opt.mac });
     try {
       const ids = await openDemoSessions(st, [{ hostId: 'h-1' }, { hostId: 'h-2' }, { adhoc: { host: 'app-prod-01' } }]);
       await st.h(async (h, ids) => { for (const id of ids) await h.invoke('mlog.add', [id]); }, ids);
@@ -152,7 +156,8 @@ async function sideFigures(browser, url, lang, opt) {
 async function main() {
   const opt = parseArgs(process.argv.slice(2));
   const { server, url } = await startServer();
-  const browser = await launch(opt.headed);
+  g_bMac = opt.mac;
+  const browser = await launch(opt.headed, opt.mac);
   try {
     for (const lang of opt.langs) {
       await mainFigures(browser, url, lang, opt);

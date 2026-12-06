@@ -1,5 +1,6 @@
 // 가짜 백엔드의 SFTP 채널(개발·테스트 전용). 채널 계약은 spec/ipc.md §2 "SFTP·붙여넣기", 동작은 spec/protocols.md §3.
 // 메모리 안의 가짜 파일 트리만 다룬다. 모든 이름·내용은 예시 데이터다.
+import { IS_MAC } from '../lib/keys';
 import type { SessionInfo } from './types';
 import { isImageName } from '../lib/sftpPath';
 
@@ -24,8 +25,11 @@ export interface FakeSftpDeps {
 }
 
 const HOME = '/home/demo';
-// 로컬 터미널의 파일 창(Windows 판, D195): 이 PC 의 폴더처럼 보이는 가짜 트리.
-const WIN_HOME = 'C:\\Users\\demo';
+// 로컬 터미널의 파일 창(Windows 판, D195): 이 PC 의 폴더처럼 보이는 가짜 트리. 맥 브라우저(WebKit)로 열면 맥 폴더처럼(D212).
+const LOCAL_SEP: '/' | '\\' = IS_MAC ? '/' : '\\';
+const WIN_HOME = IS_MAC ? '/Users/demo' : 'C:\\Users\\demo';
+/** 이 PC 쪽 경로를 홈에서부터 잇는다. */
+const localPath = (...parts: string[]) => [WIN_HOME, ...parts].join(LOCAL_SEP);
 const DAY = 86400000;
 const MB = 1024 * 1024;
 
@@ -69,9 +73,9 @@ function seedTree(): Map<string, FakeNode> {
 
 function seedWinTree(): Map<string, FakeNode> {
   const now = Date.now();
-  const n = (dir: string, name: string, over: Partial<FakeNode>) => nodeOf(dir, '\\', name, over);
-  const docs = `${WIN_HOME}\\Documents`;
-  const down = `${WIN_HOME}\\Downloads`;
+  const n = (dir: string, name: string, over: Partial<FakeNode>) => nodeOf(dir, LOCAL_SEP, name, over);
+  const docs = localPath('Documents');
+  const down = localPath('Downloads');
   const nodes: FakeNode[] = [
     n(WIN_HOME, 'Documents', { isDir: true, mtime: now - DAY * 4 }),
     n(WIN_HOME, 'Downloads', { isDir: true, mtime: now - 3600000 }),
@@ -119,7 +123,7 @@ function slowMs(): number {
 
 export function createFakeSftp(deps: FakeSftpDeps): Record<string, (args: unknown[]) => unknown> {
   const remote: FakeFs = { sep: '/', home: HOME, nodes: seedTree() };
-  const local: FakeFs = { sep: '\\', home: WIN_HOME, nodes: seedWinTree() };
+  const local: FakeFs = { sep: LOCAL_SEP, home: WIN_HOME, nodes: seedWinTree() };
   const tree = remote.nodes;
   let seq = 0;
   // 끊긴 복사가 남긴 받은 크기(대상 탭 제목|대상 경로 → 바이트)와 진행 중 작업의 멈추기.
@@ -343,7 +347,7 @@ export function createFakeSftp(deps: FakeSftpDeps): Record<string, (args: unknow
     'sftp.download': ([id, paths, localDir]) => {
       const info = sshSession(id);
       const fs = fsOf(info);
-      const dest = typeof localDir === 'string' && localDir ? localDir : 'C:\\Users\\demo\\Downloads';
+      const dest = typeof localDir === 'string' && localDir ? localDir : localPath('Downloads');
       for (const raw of paths as string[]) {
         const n = need(fs, normalizeIn(fs, raw));
         transfer(info.id, n.name, 'download', n.size, n.path, `${dest}\\${n.name}`);
@@ -386,13 +390,13 @@ export function createFakeSftp(deps: FakeSftpDeps): Record<string, (args: unknow
       const o = (origin ?? {}) as { kind?: string; paths?: string[]; name?: string };
       if (o.kind === 'files') return o.paths ?? [];
       const name = o.kind === 'buffer' ? o.name || 'buffer.bin' : 'clipboard.png';
-      return [`C:\\Users\\demo\\.dariterm\\uploads\\${name}`];
+      return [localPath('.dariterm', 'uploads', name)];
     },
     'sftp.edit': ([id, path]) => {
       const info = sshSession(id);
       const fs = fsOf(info);
       const n = need(fs, normalizeIn(fs, String(path)));
-      return `C:\\Users\\demo\\AppData\\Local\\Temp\\dariterm-edit\\demo\\${n.name}`;
+      return IS_MAC ? `/private/var/folders/xx/T/dariterm-edit/demo/${n.name}` : `C:\\Users\\demo\\AppData\\Local\\Temp\\dariterm-edit\\demo\\${n.name}`;
     },
   };
 }

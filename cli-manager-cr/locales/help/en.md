@@ -4,11 +4,17 @@ Format: each "## Title {#id}" is one topic. The id must be the same in every lan
 Allowed markup: ### subheading, paragraphs, "- " lists, "1. " numbered lists, tables (| a | b |), "> " notes, **bold**, `code`, ``` code blocks.
 A "Q: question" line and the answer lines right below it (up to a blank line) make one question card (FAQ).
 A "![caption](file.png)" line is a picture: locales/help/img/<lang>/file (falls back to en → ko; skipped if missing). Retake pictures with `npm run help:capture` in frontend.
+Per-OS text (D210): from a "::: win" or "::: mac" line to a ":::" line shows only on that OS (table rows and topic titles too). On a Mac, Ctrl+… shortcuts are shown with ⌘ symbols — write a real Ctrl that goes to the shell as [[Ctrl+C]] (Windows "Ctrl+C", Mac "⌃C"). Mac figures: img/<lang>/mac/file (falls back to the normal figure).
 -->
 
 ## First launch {#start}
 
+::: win
 DariTerm is a terminal app for people who work on servers. It puts SSH, Telnet, serial devices and this PC's terminals (cmd, PowerShell, WSL) in one window with tabs and split panes, and keeps server passwords and keys encrypted on this PC only.
+:::
+::: mac
+DariTerm is a terminal app for people who work on servers. It puts SSH, Telnet, serial devices and this Mac's terminal (zsh etc.) in one window with tabs and split panes, and keeps server passwords and keys encrypted on this Mac only. For what differs on a Mac, see → Using DariTerm on a Mac.
+:::
 
 The first launch has four steps.
 
@@ -17,9 +23,44 @@ The first launch has four steps.
 3. **Create an app lock password** — at least 8 characters. Server passwords and keys are encrypted with it. It is never sent anywhere.
 4. **Save the recovery code** — the 24-character code is shown **only once**. It is the only way back if you forget the password, so keep it somewhere safe.
 
+::: win
 > If this PC used PuTTY, SecureCRT or Xshell, DariTerm offers to import the saved sessions (→ Import).
+:::
+::: mac
+> If you have SecureCRT sessions or a `~/.ssh/config`, DariTerm offers to import them (→ Import).
+:::
 
 Only one DariTerm runs at a time. Starting it again while it is open brings the open window to the front instead of starting a second copy — two copies editing the same server list and vault at once would erase each other's changes. Use tabs and split panes for more views.
+
+::: mac
+## Using DariTerm on a Mac {#mac}
+
+The Mac version (Apple Silicon) has the same features as the Windows version; only keys and a few behaviors follow macOS.
+
+### Install and first launch
+1. Unzip the downloaded `DariTerm-<version>-macos-arm64.zip` and drag **DariTerm** into the **Applications** folder.
+2. This build is not notarized by Apple yet, so the first launch shows a "cannot be opened" warning. Click [Open Anyway] at the bottom of **System Settings > Privacy & Security**; it will not ask again.
+   - Or run `xattr -dr com.apple.quarantine /Applications/DariTerm.app` in Terminal.
+3. Update the same way: download the new zip from the release page and replace the app (the Mac version does not check for updates by itself). Your servers and vault live outside the app (`~/Library/Application Support/DariTerm/data`) and are kept.
+
+### Keys
+- App shortcuts use **⌘** where Windows uses Ctrl: ⌘K Quick connect, ⇧⌘F Find, ⇧⌘S file panel, and so on (→ Keyboard shortcuts).
+- **⌃ (Control)** goes to the server as before: ⌃C interrupt, ⌃R history search, ⌃D exit. Only ⌃Tab switches tabs.
+- Terminal: ⌘C copy, ⌘V paste, ⌥⌘V paste image, ⌘A select all. ⌘-click opens links; ⌘-scroll also changes the font size.
+- Delete in the server list and file list with **⌘⌫**; select several with ⌘-click and ⇧-click.
+- Menu bar: ⌘Q quit (asks first if sessions are connected), ⌘H hide, ⌘M minimize, ⌃⌘F full screen.
+- When you set a shortcut, press ⌘ as well. Settings shared with Windows through git sync show the matching keys on each side.
+
+### Differences from Windows
+- **Local terminal**: starts your default shell (zsh etc.) as a login shell, with the same PATH as Terminal (Homebrew included).
+- **Vault unlock**: Settings > Security > **Unlock with macOS Keychain**. After you replace the app with a new download, Keychain may ask for access again — click [Always Allow].
+- **Auto-lock**: follows idle time and the Mac screen lock (⌃⌘Q).
+- **Notifications**: output trigger notifications go to the macOS Notification Center. macOS asks for permission the first time; change it later in System Settings > Notifications > DariTerm.
+- **Import**: SecureCRT, `~/.ssh/config`, Xshell export files (.xts) and AWS. PuTTY sessions exist only on Windows and are not read.
+- **SSH agent**: uses the keys in the macOS ssh-agent (`SSH_AUTH_SOCK`) — `ssh-add --apple-use-keychain ~/.ssh/id_ed25519`.
+- **Data folder**: `~/Library/Application Support/DariTerm/data` (shown in Settings > About).
+
+:::
 
 ## A tour of the window {#screen}
 
@@ -45,7 +86,12 @@ Only one DariTerm runs at a time. Starting it again while it is open brings the 
 
 ![Server editor > General tab](servers.png)
 
+::: win
 Drag servers to move them between folders, or select several with Ctrl/Shift to move or delete them together. Click the Favorites/Recent titles to collapse those sections.
+:::
+::: mac
+Drag servers to move them between folders, or select several with ⌘/⇧-click to move or delete them together (delete with ⌘⌫). Click the Favorites/Recent titles to collapse those sections.
+:::
 
 ## Connecting {#connect}
 
@@ -65,7 +111,12 @@ Drag servers to move them between folders, or select several with Ctrl/Shift to 
 - In Edit server > Sign-in, the file you pick with [Choose key file] is shown next to the button as **"Saved key file: id_ed25519"**, so you can see which key you chose when you open it again. For servers saved before this, DariTerm looks in your `.ssh` folder for the file with the same key, shows its name and remembers it when you save (while the vault is unlocked). With "Use saved account", picking a key account shows the name recorded on other servers that use it. If the name is unknown, follow the hint below it and pick the same file once under "Save for this server only". The key itself is stored encrypted in the vault, not read from the file, so moving or deleting the file does not affect connecting.
 - If a server that uses an SSH key account or a shared account asks for a password, the shared account is not changed. For a key account the password is not saved — add the key by **right-clicking the title bar** at the top of the SSH pane > **Add public key to this server…**. For a shared password account, a separate account is created for that server.
 - **When key sign-in does not work**, the password dialog shows why at the top. "The server did not accept this key" usually means the public key is not registered on the server — after signing in, right-click the title bar > **Add public key to this server…**. Other reasons: "This server does not accept key sign-in", "There is no key to use", "The private key could not be read", and for servers that need both, "The SSH key was accepted".
+::: win
 - **SSH agent**: logs in with the keys loaded in the Windows OpenSSH agent or PuTTY's Pageant.
+:::
+::: mac
+- **SSH agent**: logs in with the keys loaded in the macOS ssh-agent (`SSH_AUTH_SOCK`). Load a key in Terminal with `ssh-add --apple-use-keychain ~/.ssh/id_ed25519`.
+:::
 - While the app is locked, no password or host-key windows are shown. If a reconnect needs something it does not have, it waits until you unlock and then continues.
 
 ## Vault and app lock {#vault}
@@ -74,9 +125,16 @@ Server passwords, keys, and jump-server and proxy accounts are stored in the **v
 
 ![Settings > Security — auto-lock and saved accounts](vault.png)
 
+::: win
 - **Auto-lock**: Settings > Security > Auto-lock (minutes). The app locks after that much idle time, when **Windows is locked**, or on sleep. Connections stay open. 0 turns it off.
 - Windows lock is detected from **the Windows session's lock state**. A screensaver alone (with "On resume, display logon screen" turned off) does not lock the app, because Windows itself is not locked. The idle-time rule still applies.
 - **Unlock with Windows sign-in**: turn it on in Settings > Security to unlock with your Windows account instead of the password.
+:::
+::: mac
+- **Auto-lock**: Settings > Security > Auto-lock (minutes). The app locks after that much idle time or when **the Mac screen is locked** (⌃⌘Q). Connections stay open. 0 turns it off.
+- Screen lock is detected from **the Mac's screen lock state**. A screensaver alone (with the password requirement turned off in System Settings > Lock Screen) does not lock the app. The idle-time rule still applies.
+- **Unlock with macOS Keychain**: turn it on in Settings > Security to unlock with your login keychain instead of the password. The first time, and after you replace the app with a new download, Keychain asks for access — click [Always Allow].
+:::
 - **Saved accounts**: rename or delete them in Settings > Security; you can see which servers use each one. Create password items for login scripts here too.
 - **Forgot the password**: lock screen > "Reset with recovery code".
 
@@ -86,8 +144,14 @@ Server passwords, keys, and jump-server and proxy accounts are stored in the **v
 |---|---|
 | Copy | Drag to select — it is copied right away (or Ctrl+Shift+C) |
 | Paste | Ctrl+V or right-click |
+::: win
 | Send a screenshot to the server | Capture the screen, then Ctrl+V (or Ctrl+Alt+V) → it is uploaded and its path is typed |
 | Insert a file path | Drag a file from Explorer onto the terminal |
+:::
+::: mac
+| Send a screenshot to the server | Capture to the clipboard (⌃⇧⌘4), then ⌘V (or ⌥⌘V) → it is uploaded and its path is typed |
+| Insert a file path | Drag a file from Finder onto the terminal |
+:::
 | Find text | Ctrl+Shift+F — matches are highlighted and marked on the scrollbar |
 | Font size | Ctrl+= larger, Ctrl+- smaller, Ctrl+0 reset |
 | New line without running | Shift+Enter |
@@ -140,7 +204,12 @@ Choose in Server editor > Advanced > **Connect through a proxy**. With a jump se
 - **Proxy command (ProxyCommand)**: the path to the server is the input/output of an external command, just like OpenSSH's ProxyCommand.
   - `%h` becomes the server address, `%p` the port, `%r` the user name, `%%` a literal `%`.
   - Examples: `ssh -W %h:%p bastion`, `ncat --proxy proxy:8080 %h %p`, `cloudflared access ssh --hostname %h`
+::: win
   - On Windows it runs as if typed in Command Prompt (cmd). The program must be installed on this PC.
+:::
+::: mac
+  - On a Mac it runs through `/bin/sh -c`. The program must be installed on this Mac.
+:::
   - If the command does not respond within 20 seconds it is stopped; if it exits right away, the end of its error output is added to the connection error.
   - Status lines show only the program name (its arguments may contain secrets).
 
@@ -163,7 +232,12 @@ Add forwards in Server editor > **Port forwarding**.
 
 ## Agent forwarding {#agent}
 
+::: win
 Turn on Server editor > Advanced > **SSH agent forwarding** to use the keys in this PC's agent (Windows OpenSSH agent or Pageant) inside the server — for example to `ssh` further or `git clone` without copying keys to the server.
+:::
+::: mac
+Turn on Server editor > Advanced > **SSH agent forwarding** to use the keys in this Mac's ssh-agent (`SSH_AUTH_SOCK`) inside the server — for example to `ssh` further or `git clone` without copying keys to the server.
+:::
 
 > Only turn it on for servers you trust. While connected, that server's administrator can ask your agent to sign.
 
@@ -184,13 +258,24 @@ With Server editor > Advanced > **Keep session (tmux)** on, connecting attaches 
 
 - tmux must be installed on the server. An empty session name uses the display name.
 - To end it completely, type `exit` in that pane.
+::: win
 - Local terminals can use it in a WSL shell.
+:::
+::: mac
+- Local terminals can use it too when tmux is installed on this Mac (Homebrew etc.).
+:::
 
 ## Telnet, serial and local terminals {#serial}
 
 - **Telnet**: address and port (default 23). The reason for a disconnect (closed by the server / network error) is shown in the terminal.
+::: win
 - **Serial**: port (COM), speed, data bits, parity, stop bits, flow control (none, XON/XOFF, RTS/CTS), what Enter sends (CR, LF, CRLF), local echo. Unplugging the device shows "Port closed (reason)"; serial does not reconnect automatically.
 - **Local**: a shell on this PC (cmd, PowerShell, WSL…) and a start folder.
+:::
+::: mac
+- **Serial**: port (pick the device starting with `cu.`, such as `/dev/cu.usbserial-…`), speed, data bits, parity, stop bits, flow control (none, XON/XOFF, RTS/CTS), what Enter sends (CR, LF, CRLF), local echo. Unplugging the device shows "Port closed (reason)"; serial does not reconnect automatically.
+- **Local**: a shell on this Mac (zsh, bash…, started as a login shell with the same PATH as Terminal) and a start folder.
+:::
 - **Encoding** (SSH, Telnet, serial): UTF-8, EUC-KR, CP949, Shift_JIS, EUC-JP, GBK, Big5, Latin-1.
 
 ## Serial hex view, hex send and XMODEM {#serial-tools}
@@ -201,13 +286,18 @@ In the right-click menu of a serial pane (while connected).
 - **Send hex…**: sends bytes written like `01 03 00 00 00 0A C5 CD` as they are (spaced, run together or `0x01,0x03`). The window stays open so you can send the same value again.
 - **Send with XMODEM / XMODEM-1K**: pick a file, then start receiving on the device (for example `loadx` in a boot loader). 1K uses 1024-byte blocks and is faster (only when the device uses CRC).
 - **Receive with XMODEM**: pick a name to save as, then start sending on the device. The padding (0x1A) at the end of the last block is removed.
-- During a transfer, keys are not sent to the device. Press **Ctrl+C** or "Cancel XMODEM transfer" to stop.
+- During a transfer, keys are not sent to the device. Press **[[Ctrl+C]]** or "Cancel XMODEM transfer" to stop.
 
 ## File transfer (SFTP) {#sftp}
 
 1. Connect with SSH, then press **Ctrl+Shift+S** (or the top-right icon).
 2. The server's files appear on the right.
+::: win
    - Upload: drag files from Explorer onto the list
+:::
+::: mac
+   - Upload: drag files from Finder onto the list
+:::
    - Download / edit: right-click a file > Download / "Edit with an app on this PC" (saving uploads it back)
    - Preview: double-click a file
    - Sort: click the Name, Size or Modified header (folders stay on top)
@@ -231,7 +321,7 @@ Transfer files where SFTP is not available (shells reached through several jump 
 
 - Run `sz file` on the server → it is received on this PC (the folder in Settings > File transfer, or Downloads if empty).
 - Run `rz` on the server → choose files on this PC to send.
-- Press Ctrl+C to cancel. The transfer stops if the server does not respond for 60 seconds.
+- Press [[Ctrl+C]] to cancel. The transfer stops if the server does not respond for 60 seconds.
 - The server needs a program such as `lrzsz`. It usually does not work inside tmux.
 
 ## Commands and variables {#snippets}
@@ -264,7 +354,7 @@ A macro is a list of steps. It waits for the result of one input before sending 
 - **Run**: click it in the list to run it in the current pane. **In a tab with broadcast on, it runs separately in every connected pane of the tab** (each pane waits for its own output). Panes already running a macro are skipped.
 - **Stop**: the item's [Stop] while it runs.
 - If any target pane is a production server and the macro contains a dangerous command, you are asked first.
-- Write control characters as `\x03` (Ctrl+C) or `\e` (Esc). Variables `{{name}}` work too.
+- Write control characters as `\x03` ([[Ctrl+C]]) or `\e` (Esc). Variables `{{name}}` work too.
 
 ### Shortcuts
 Settings > Shortcuts has three macro commands. They have no key at first (to avoid clashing with vi and tmux) — assign your own.
@@ -302,12 +392,22 @@ Settings > **Output rules** > Keyword highlighting. Colors words in terminal out
 
 When certain text appears in the output, notify, beep or reply automatically. Output of tabs you are not looking at is watched too.
 
+::: win
 ![Settings > Output rules — output triggers and Windows notifications](triggers.png)
+:::
+::: mac
+![Settings > Output rules — output triggers and macOS notifications](triggers.png)
+:::
 
 - **Rules for every connection**: Settings > Output rules > Output triggers.
 - **Rules for one server**: Server editor > Automation > "Output triggers for this server". They apply only in panes connected to that server, together with the rules in Settings, and are saved with the server.
 - Per rule: text (regex allowed), case, **notify**, **sound**, **auto reply** (text to send, Enter).
+::: win
 - **Windows notifications**: with "Also show a Windows notification when the app is in the background" on (default), a matching rule with notify on also shows a Windows notification when the DariTerm window is not in front. Several lines matched at once become one notification.
+:::
+::: mac
+- **macOS notifications**: with "Also show a macOS notification when the app is in the background" on (default), a matching rule with notify on also shows a notification in the macOS Notification Center when the DariTerm window is not in front (macOS asks for permission once). Several lines matched at once become one notification.
+:::
 - The same rule fires at most once a second per pane. If its auto reply fires more than 5 times in 10 seconds, the rule is turned off for that pane (to stop endless loops).
 - Auto replies are not sent to production servers (when the production command warning is on). Echo of the line you are typing and text inside full-screen programs (vi…) are ignored.
 
@@ -359,7 +459,12 @@ See the output of several session windows **merged into one window in time order
 
 | From | What is imported |
 |---|---|
+::: win
 | PuTTY | Saved sessions (SSH, Telnet, serial), encoding, key file |
+:::
+::: mac
+| PuTTY | Exists only on Windows; not read on a Mac |
+:::
 | SecureCRT | Session folder and its folder structure, port forwarding, firewall sessions (jump servers) |
 | Xshell | Export file (.xts) or session files (.xsh) / session folder, port forwarding |
 | ssh config | Host blocks, IdentityFile, forwards, **ProxyJump (multiple hops)**, **ProxyCommand** |
@@ -395,7 +500,13 @@ In Settings > **Shortcuts** you can change or clear the key of each command. Tur
 | Ctrl+Shift+B | Broadcast input |
 | Ctrl+Shift+L | Show/hide server list |
 | Ctrl+= / - / 0 | Font size |
+::: win
 | F11 | Maximize/restore window |
+:::
+::: mac
+| ⌃⌘F | Full screen (Window menu) |
+| ⌘Q / ⌘H / ⌘M | Quit / Hide / Minimize (menu bar, fixed) |
+:::
 | (no key) | Macro record / run again / stop |
 
 Paste (Ctrl+V, Ctrl+Alt+V) and copy (Ctrl+Shift+C) cannot be changed and keep working with shortcuts off.
@@ -411,17 +522,32 @@ Settings (the gear) are saved as soon as you change them.
 | Appearance | Language, theme, terminal colors, font, cursor, bell, remember window size, maximum panes |
 | Input | Copy/paste behavior, multi-line paste confirmation, production command warning and patterns |
 | Shortcuts | Key per command, use shortcuts |
+::: win
 | Output rules | Keyword highlighting, output triggers, Windows notifications |
+:::
+::: mac
+| Output rules | Keyword highlighting, output triggers, macOS notifications |
+:::
 | File transfer | Server folder for uploaded images, upload cleanup, temp folder for server-to-server copy, ZMODEM |
 | Connection | Reconnect when disconnected, restore last layout, server monitor interval, merged log lines kept |
 | Logs | Output log and its options |
+::: win
 | git sync / Security / Backup / About | Sync; auto lock, Windows sign-in, saved accounts; backup; version, license, update check |
+:::
+::: mac
+| git sync / Security / Backup / About | Sync; auto lock, macOS Keychain, saved accounts; backup; version, license, data folder |
+:::
 
 ## Personal, business and updates {#license}
 
 - **Personal** use (learning, personal projects, hobbies) is free with no time limit.
 - **Business** use (work for a company, institution or organization) needs a license per user after a 30-day evaluation. Paste the key in Settings > About > Usage and click [Apply].
+::: win
 - **Check for updates**: Settings > About > [Check for updates]. The Microsoft Store version updates through the Store; the installer version opens the new release page.
+:::
+::: mac
+- **Updates**: the Mac version does not check by itself. Download the new zip from the release page and replace the app in Applications (→ Using DariTerm on a Mac).
+:::
 - Purchases: soli97403@gmail.com
 
 ## FAQ {#faq}
@@ -435,7 +561,12 @@ Q: I want server work to keep running when I close the window.
 Server editor > Advanced > Keep session (tmux).
 
 Q: I want to know when a build in another tab finishes.
+::: win
 Add an output trigger for text like `BUILD SUCCESS` with notify on. With the app in the background you also get a Windows notification.
+:::
+::: mac
+Add an output trigger for text like `BUILD SUCCESS` with notify on. With the app in the background you also get a macOS notification.
+:::
 
 Q: I want the `su -` password typed automatically.
 In the login script, choose your su password item in [Vault value] on the step waiting for `password`. You don't write the password in the send text, and it is not stored as plain text.
@@ -450,7 +581,12 @@ Q: How much did this session send and receive?
 The `↑ … ↓ …` on the right of the pane header shows bytes sent (input) and received (output) since the session opened. Hover it for exact values. It keeps counting across reconnects; SFTP and port forwards are counted separately. It is hidden in narrow panes (header 360px or less) — widen the pane or maximize it (Ctrl+Shift+Enter).
 
 Q: The app locks while the screen saver is on.
+::: win
 The app locks only when Windows itself is locked. If it still locks, check Settings > Security > Auto-lock (minutes): the idle time also locks the app.
+:::
+::: mac
+The app locks only when the Mac screen is actually locked. If it still locks, check Settings > Security > Auto-lock (minutes): the idle time also locks the app.
+:::
 
 Q: My PPK key is not read.
 Check the passphrase. If it still fails, convert it with PuTTYgen > Conversions > Export OpenSSH key.

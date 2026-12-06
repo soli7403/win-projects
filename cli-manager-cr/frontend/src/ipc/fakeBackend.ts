@@ -7,6 +7,7 @@ import { DEFAULT_SETTINGS } from '../lib/defaults';
 import { createFakeSftp } from './fakeSftp';
 import { OS_PROBE_COMMAND } from '../lib/osProbe';
 import { t } from '../i18n';
+import { IS_MAC } from '../lib/keys';
 
 const RECOVERY_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -106,16 +107,16 @@ function seedOf(name: string, n: number): number {
   return h % n;
 }
 
-/** 세션 정보로 프롬프트를 만든다. 로컬은 PowerShell, 나머지는 사용자@서버. */
+/** 세션 정보로 프롬프트를 만든다. 로컬은 PowerShell(맥 브라우저면 zsh), 나머지는 사용자@서버. */
 function promptFor(info: { protocol: string; title: string; target: string }): string {
-  if (info.protocol === 'local') return 'PS C:\\Users\\demo> ';
+  if (info.protocol === 'local') return IS_MAC ? 'demo@MacBook-Pro ~ % ' : 'PS C:\\Users\\demo> ';
   const user = /^([^@:]+)@/.exec(info.target)?.[1] ?? 'ops';
   const host = info.title.includes('@') ? info.title.split('@').pop()! : info.title;
   return `\x1b[32m${user}@${host}\x1b[0m:\x1b[34m~\x1b[0m$ `;
 }
 
 function bannerFor(info: { protocol: string; title: string; remoteOs?: string }): string {
-  if (info.protocol === 'local') return 'PowerShell 7.5.4\r\n\r\n';
+  if (info.protocol === 'local') return IS_MAC ? 'Last login: Thu Dec  4 09:12:03 on ttys000\r\n' : 'PowerShell 7.5.4\r\n\r\n';
   if (info.protocol === 'telnet') return `\r\n${info.title} login successful\r\n\r\n`;
   const s = seedOf(info.title, 9);
   const last = `Last login: Thu Dec  4 0${s}:1${s}:3${s} 2026 from 192.0.2.${10 + s}\r\n`;
@@ -128,6 +129,7 @@ function bannerFor(info: { protocol: string; title: string; remoteOs?: string })
 function demoOutput(cmd: string, info: { protocol: string; title: string }): string | undefined {
   const s = seedOf(info.title, 7);
   if (info.protocol === 'local') {
+    if (IS_MAC && /^ls$/.test(cmd)) return 'Desktop\t\tDocuments\tDownloads\tdeploy\t\trelease-notes.md';
     if (/^(dir|ls|Get-ChildItem)$/i.test(cmd)) {
       return [
         '',
@@ -296,6 +298,7 @@ export function createFakeBackend(): Backend {
     unlocked: vault.unlocked,
     osUnlockAvailable: true,
     osUnlockEnabled: false,
+    ...(IS_MAC ? { osUnlockKind: 'macos' } : {}), // 맥 브라우저(WebKit)로 열면 맥 판처럼(도움말 맥 그림, D210)
   });
 
   // 폴더의 환경·색은 서버 쪽 값이 없을 때 상속한다(가짜 백엔드 단순 구현).
@@ -368,7 +371,7 @@ export function createFakeBackend(): Backend {
       if (at >= 0) creds.splice(at, 1);
       return undefined;
     },
-    'app.info': () => ({ version: '0.1.0-dev', platform: 'windows', dataDir: '(가짜 데이터)', domainJoined: false }),
+    'app.info': () => ({ version: '0.1.0-dev', platform: IS_MAC ? 'darwin' : 'windows', dataDir: '(가짜 데이터)', domainJoined: false }),
     // 가짜 라이선스 확인: "DT1.test" 만 유효(개발·테스트용). 실제 확인은 백엔드 internal/license.
     'license.check': ([key]) => {
       const k = String(key ?? '').replace(/\s+/g, '');
@@ -553,7 +556,7 @@ export function createFakeBackend(): Backend {
       return true;
     },
     'mlog.record': ([op]) => {
-      mlogRecording = op === 'start' ? 'C:\\Users\\demo\\Documents\\merged-log.log' : '';
+      mlogRecording = op === 'start' ? (IS_MAC ? '/Users/demo/Documents/merged-log.log' : 'C:\\Users\\demo\\Documents\\merged-log.log') : '';
       emit('mlog.state', mlogState());
       return mlogRecording;
     },
@@ -597,10 +600,12 @@ export function createFakeBackend(): Backend {
     'app.openLogs': () => undefined,
     // 실제 백엔드 응답 모양(spec/ipc.md "가져오기 후보 객체"): 서버 정보는 host 객체 안에 있다.
     // 촬영 손잡이(__dtFakeRich, 사용법 영상 1회): 옮겨 오는 사람의 흔한 목록처럼 더 보인다(PuTTY → ssh config → SecureCRT 순).
+    // 맥 브라우저면 PuTTY 세션은 없다(PuTTY 는 Windows 레지스트리, D212).
     'import.scan': () => {
-      if (!(globalThis as Record<string, unknown>).__dtFakeRich) return BASE_IMPORT;
+      const forOs = (list: ImportCandidate[]) => (IS_MAC ? list.filter((c) => c.source !== 'putty') : list);
+      if (!(globalThis as Record<string, unknown>).__dtFakeRich) return forOs(BASE_IMPORT);
       const order = ['putty', 'ssh-config', 'securecrt'];
-      return [...BASE_IMPORT, ...RICH_IMPORT].sort((a, b) => order.indexOf(a.source) - order.indexOf(b.source) || Number(a.host.protocol === 'serial') - Number(b.host.protocol === 'serial') || a.name.localeCompare(b.name));
+      return forOs([...BASE_IMPORT, ...RICH_IMPORT]).sort((a, b) => order.indexOf(a.source) - order.indexOf(b.source) || Number(a.host.protocol === 'serial') - Number(b.host.protocol === 'serial') || a.name.localeCompare(b.name));
     },
     'import.scanXshell': () => [
       { source: 'xshell', name: 'db01', folderPath: ['LAB', 'DB'], host: { alias: 'db01', protocol: 'ssh', host: '10.0.0.21', port: 22, username: 'ops', authType: 'password', keepaliveSec: 60, notes: 'lab db' } },
@@ -655,7 +660,7 @@ export function createFakeBackend(): Backend {
     'update.check': () => ({ status: 'latest' }),
     'update.install': () => ({ started: false }),
     // 저장 창 대신 정해진 예시 경로로 저장한 것처럼(화면 촬영용).
-    'backup.export': () => 'C:\\Users\\demo\\Documents\\dariterm-backup-2026-12-05.dtbackup',
+    'backup.export': () => (IS_MAC ? '/Users/demo/Documents/dariterm-backup-2026-12-05.dtbackup' : 'C:\\Users\\demo\\Documents\\dariterm-backup-2026-12-05.dtbackup'),
     'backup.import': () => false,
     // SFTP 채널(fakeSftp.ts). 세션 목록은 이 파일의 sessions 를 그대로 쓴다.
     ...createFakeSftp({

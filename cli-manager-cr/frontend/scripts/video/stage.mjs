@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromium } from 'playwright-core';
+import { chromium, webkit } from 'playwright-core';
 import { createServer } from 'vite';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -27,11 +27,18 @@ export async function startServer(port = 5311) {
   return { server, url: url.endsWith('/') ? url : url + '/' };
 }
 
-export function launch(headed = false) {
-  return chromium.launch({ channel: 'msedge', headless: !headed });
+// mac: 맥 판 그림(D212) — 앱과 같은 WebKit 으로 띄워(맥에서 navigator.platform 이 Mac) 화면이 ⌘ 표기·맥 문구로 그려진다.
+export function launch(headed = false, mac = false) {
+  return mac ? webkit.launch({ headless: !headed }) : chromium.launch({ channel: 'msedge', headless: !headed });
 }
 
-function stageHtml(src, title, strip) {
+// 맥 창 제목 줄: 왼쪽 신호등 단추 셋, 가운데 제목(어두운 테마).
+const MAC_CAP = `#cap{height:28px;justify-content:center;position:relative;background:#2c2c2e;color:#d1d1d6;border-bottom:1px solid #111;font:600 13px -apple-system,'SF Pro Text','Apple SD Gothic Neo',sans-serif}
+#cap .lights{position:absolute;left:12px;top:8px;display:flex;gap:8px}
+#cap .lights i{width:12px;height:12px;border-radius:50%;display:block}
+#cap .t{flex:none}`;
+
+function stageHtml(src, title, strip, mac = false) {
   return `<!doctype html><html><head><meta charset="utf-8"><style>
 html,body{margin:0;height:100%;overflow:hidden;background:#1f1f1f;font-family:'Segoe UI Variable Text','Segoe UI','Malgun Gothic',sans-serif}
 #win{position:absolute;inset:0;display:flex;flex-direction:column}
@@ -56,10 +63,13 @@ iframe{flex:1;border:0;width:100%;display:block;background:#0b0f17}
 #card h1{font:800 50px/1.25 'Malgun Gothic','Segoe UI';margin:10px 40px}
 #card p{font:500 24px/1.5 'Malgun Gothic','Segoe UI';color:#cbd5e1;margin:6px 60px;white-space:pre-line}
 #card .w{margin-top:26px;font:600 16px 'Segoe UI','Malgun Gothic';color:#94a3b8}
+${mac ? MAC_CAP : ''}
 ${strip ? `#win{bottom:58px} #sub{left:0;right:0;bottom:0;height:58px;max-width:none;transform:none;border-radius:0;padding:0 24px;background:#0b0b0f;display:flex!important;align-items:center;justify-content:center;font-size:24px;border-top:1px solid #222}` : ''}
 </style></head><body>
-<div id="win"><div id="cap"><img src="data:image/png;base64,${ICON}"><span class="t">${title}</span>
-<span class="b">&#xE921;</span><span class="b">&#xE922;</span><span class="b">&#xE8BB;</span></div>
+<div id="win">${mac
+  ? `<div id="cap"><span class="lights"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i></span><span class="t">${title}</span></div>`
+  : `<div id="cap"><img src="data:image/png;base64,${ICON}"><span class="t">${title}</span>
+<span class="b">&#xE921;</span><span class="b">&#xE922;</span><span class="b">&#xE8BB;</span></div>`}
 <iframe name="app" src="${src}"></iframe></div>
 <div id="ov">
 <div id="hl"></div>
@@ -86,7 +96,7 @@ window.__ov={
 /** 무대 하나(브라우저 컨텍스트 + 창 틀 + 앱 iframe). */
 export async function openStage(browser, url, opt) {
   // strip: 영상용 — 창 아래에 자막 띠를 따로 둬 앱 화면을 가리지 않는다.
-  const { lang, theme = 'dark', view = '', title = 'DariTerm', width = 1536, height = 864, scale = 1.25, strip = false } = opt;
+  const { lang, theme = 'dark', view = '', title = 'DariTerm', width = 1536, height = 864, scale = 1.25, strip = false, mac = false } = opt;
   const context = await browser.newContext({
     viewport: { width, height },
     deviceScaleFactor: scale,
@@ -108,16 +118,17 @@ export async function openStage(browser, url, opt) {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   const stageUrl = url + '__stage.html';
-  await page.route(stageUrl, (r) => r.fulfill({ contentType: 'text/html; charset=utf-8', body: stageHtml(view ? `/?view=${view}` : '/', title, strip) }));
+  await page.route(stageUrl, (r) => r.fulfill({ contentType: 'text/html; charset=utf-8', body: stageHtml(view ? `/?view=${view}` : '/', title, strip, mac) }));
   await page.goto(stageUrl, { timeout: 90000 }); // vite 가 처음 의존성을 묶는 동안은 30초를 넘기기도 한다
   const app = page.frame({ name: 'app' });
   await app.waitForFunction(() => !!window.__dtHelpCapture, null, { timeout: 30_000 });
   if (!view) await app.waitForFunction(() => window.__dtHelpCapture.app.getState().booted, null, { timeout: 30_000 });
-  return new Stage(context, page, app, errors, lang);
+  return new Stage(context, page, app, errors, lang, mac);
 }
 
 export class Stage {
-  constructor(context, page, app, errors, lang) {
+  constructor(context, page, app, errors, lang, mac = false) {
+    this.mac = mac;
     this.context = context;
     this.page = page;
     this.app = app;

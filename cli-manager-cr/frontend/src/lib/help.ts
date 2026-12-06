@@ -5,6 +5,14 @@
 // 표(| a | b |, 둘째 줄은 구분선), "> " 안내, ``` 코드 블록, 글자 안의 **굵게**·`코드`. 맨 앞의 <!-- --> 주석은 버린다.
 // "Q: 질문" 줄과 그 아래 줄들(빈 줄까지)은 질문·답 한 묶음(자주 묻는 질문, D157).
 // "![설명](파일.png)" 한 줄은 그림(locales/help/img/<언어>/파일, D158). 그림 파일이 없으면 그리지 않는다.
+// 운영체제별 글(D210): "::: win" / "::: mac" 한 줄부터 ":::" 한 줄까지는 그 운영체제에서만 보인다(표 줄·항목 제목도 된다).
+// 맥에서는 본문의 단축키(Ctrl+Shift+F 등)를 맥 기호(⇧⌘F)로 바꿔 보인다 — 셸로 가는 진짜 Ctrl 은 "[[Ctrl+C]]" 처럼 적어
+// 바꾸지 않는다(Windows "Ctrl+C", 맥 "⌃C"). 그림은 맥이면 img/<언어>/mac/파일 이 있을 때 그것을 쓴다.
+
+import { IS_MAC } from './keys';
+import { forPlatform } from './platformText';
+
+export { forPlatform };
 
 export type HelpBlock =
   | { kind: 'h'; text: string }
@@ -211,15 +219,20 @@ const SOURCES: Record<string, string> = Object.fromEntries(
 );
 const cache = new Map<string, HelpTopic[]>();
 
-// 그림: locales/help/img/<언어>/<파일>. 빌드 때 exe 에 함께 묶인다(URL 만 받고, 그리기는 <img>).
-const IMAGE_FILES = import.meta.glob('../../../locales/help/img/*/*.{png,webp,jpg}', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
+// 그림: locales/help/img/<언어>/<파일>, 맥 그림은 locales/help/img/<언어>/mac/<파일>(D210). 빌드 때 앱에 함께 묶인다(URL 만 받고, 그리기는 <img>).
+const IMAGE_FILES = import.meta.glob(['../../../locales/help/img/*/*.{png,webp,jpg}', '../../../locales/help/img/*/mac/*.{png,webp,jpg}'], { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
 const IMAGES: Record<string, string> = Object.fromEntries(
-  Object.entries(IMAGE_FILES).map(([path, url]) => [path.replace(/^.*\/img\/([^/]+)\/([^/]+)$/, '$1/$2'), url]),
+  Object.entries(IMAGE_FILES).map(([path, url]) => [path.replace(/^.*\/img\/(.+)$/, '$1'), url]),
 );
 
-/** 그림 주소: 그 언어 → 영어 → 한국어 순으로 찾는다. 없으면 null(그 그림은 그리지 않는다). */
-export function helpImage(lang: string, file: string, images: Record<string, string> = IMAGES): string | null {
-  return images[`${lang}/${file}`] ?? images[`en/${file}`] ?? images[`ko/${file}`] ?? null;
+/** 그림 주소: (맥이면 그 언어·영어·한국어의 mac 그림 먼저) 그 언어 → 영어 → 한국어 순으로 찾는다. 없으면 null(그 그림은 그리지 않는다). */
+export function helpImage(lang: string, file: string, images: Record<string, string> = IMAGES, mac: boolean = IS_MAC): string | null {
+  const order = [lang, 'en', 'ko'];
+  for (const dir of mac ? [...order.map((l) => `${l}/mac`), ...order] : order) {
+    const url = images[`${dir}/${file}`];
+    if (url) return url;
+  }
+  return null;
 }
 
 /** 목록 순서: 기능 순서(본문 파일의 순서) 또는 이름순(그 언어의 가나다·ABC). D156. */
@@ -300,12 +313,13 @@ export function saveHelpSize(s: HelpSize | null): void {
 }
 
 /** 그 언어의 도움말(없으면 영어 → 한국어). fallback 은 다른 언어 본문을 대신 보였는지. */
-export function helpFor(lang: string): { topics: HelpTopic[]; lang: string; fallback: boolean } {
+export function helpFor(lang: string, mac: boolean = IS_MAC): { topics: HelpTopic[]; lang: string; fallback: boolean } {
   const pick = SOURCES[lang] ? lang : SOURCES.en ? 'en' : 'ko';
-  let topics = cache.get(pick);
+  const key = `${pick}/${mac ? 'mac' : 'win'}`;
+  let topics = cache.get(key);
   if (!topics) {
-    topics = parseHelp(SOURCES[pick] ?? '');
-    cache.set(pick, topics);
+    topics = parseHelp(forPlatform(SOURCES[pick] ?? '', mac));
+    cache.set(key, topics);
   }
   return { topics, lang: pick, fallback: pick !== lang };
 }

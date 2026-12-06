@@ -2,10 +2,10 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import ko from '../../../locales/help/ko.md?raw';
 import en from '../../../locales/help/en.md?raw';
-import { clampHelpSize, helpImage, loadHelpSize, loadHelpSort, saveHelpSize, parseHelp, plainText, saveHelpSort, searchHelp, sortTopics, type HelpBlock, type HelpTopic } from './help';
+import { forPlatform, clampHelpSize, helpImage, loadHelpSize, loadHelpSort, saveHelpSize, parseHelp, plainText, saveHelpSort, searchHelp, sortTopics, type HelpBlock, type HelpTopic } from './help';
 
-const kt = parseHelp(ko);
-const et = parseHelp(en);
+const kt = parseHelp(forPlatform(ko, false)); // Windows 판 본문(D210)
+const et = parseHelp(forPlatform(en, false));
 const titles = (list: HelpTopic[]) => list.map((x) => plainText(x.title));
 
 describe('목록 정렬 (D156)', () => {
