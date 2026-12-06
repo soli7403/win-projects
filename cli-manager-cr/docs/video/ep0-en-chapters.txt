@@ -1,6 +1,6 @@
 0:00 Intro
 0:11 Quick connect, split panes, broadcast
-0:26 SFTP drag and drop
-0:36 Server monitor
-0:47 Merged log
-0:59 Get it
+0:27 SFTP drag and drop
+0:37 Server monitor
+0:48 Merged log
+1:00 Get it

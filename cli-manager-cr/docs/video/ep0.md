@@ -1,6 +1,6 @@
 # 0회 · 한눈에 보기 — 유튜브 업로드 자료
 
-- 영상: `build/video/ep0-ko.mp4`(1:17), `build/video/ep0-en.mp4`(1:12) · 음성 Gemini `Kore` · 썸네일 `build/video/ep0-{ko,en}-thumb.png`(1280×720)
+- 영상: `build/video/ep0-ko.mp4`(1:17), `build/video/ep0-en.mp4`(1:13) · 음성 Gemini `Kore` · 썸네일 `build/video/ep0-{ko,en}-thumb.png`(1280×720)
 - 자막: [ep0-ko.srt](./ep0-ko.srt), [ep0-en.srt](./ep0-en.srt) — 영상에 자막이 이미 들어가 있다. 올리면 검색·번역용으로 쓰인다(화면 자막과 겹치지 않게 "자막 기본 끔" 권장)
 - 챕터 시각은 `ep0-{ko,en}-chapters.txt` 를 그대로 붙인다(영상을 다시 만들면 바뀐다)
 - 공개 범위·업로드는 사용자가 정한다. 다른 제품 이름은 설명 본문에만 쓰고 태그에는 넣지 않는다.
@@ -63,10 +63,10 @@ A one-minute tour of DariTerm, a Windows terminal for working with many servers 
 
 0:00 Intro
 0:11 Quick connect, split panes, broadcast
-0:26 SFTP drag and drop
-0:36 Server monitor
-0:47 Merged log
-0:59 Get it
+0:27 SFTP drag and drop
+0:37 Server monitor
+0:48 Merged log
+1:00 Get it
 
 What you will see
 - Ctrl+K quick connect: type part of a server name; Ctrl+Enter splits right, Shift+Enter splits down

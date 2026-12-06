@@ -1,0 +1,9 @@
+0:00 Intro
+0:11 Two buttons in the pane header
+0:21 Six servers at a glance
+0:40 Export to Excel
+0:51 Merged log
+1:01 ERROR filter
+1:12 Pause
+1:22 Keep writing to a file
+1:33 Next

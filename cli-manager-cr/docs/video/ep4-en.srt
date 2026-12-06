@@ -1,0 +1,31 @@
+1
+00:00:11,361 --> 00:00:21,875
+Pane header — the graph button adds to the monitor, the next one to the merged log
+
+2
+00:00:21,875 --> 00:00:31,776
+Monitor window — up to six servers, blue CPU and green memory
+
+3
+00:00:31,776 --> 00:00:40,815
+Disk shows the fullest mount — orange from 80%, red from 90%
+
+4
+00:00:40,815 --> 00:00:51,321
+The Excel button — the last hour as an Excel file with charts
+
+5
+00:00:51,322 --> 00:01:01,826
+Merged log — output from several servers in arrival order
+
+6
+00:01:01,826 --> 00:01:12,328
+Type ERROR in the filter — only matching lines stay (.* regex, Exclude)
+
+7
+00:01:12,329 --> 00:01:22,835
+Pause — the view freezes while new lines keep arriving ("n new lines")
+
+8
+00:01:22,835 --> 00:01:33,339
+Keep writing to a file — new lines are appended as they arrive (Save writes what you have so far)

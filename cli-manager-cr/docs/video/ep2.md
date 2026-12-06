@@ -1,6 +1,6 @@
 # 2회 · 여러 서버에 한 번에 명령 — 유튜브 업로드 자료
 
-- 영상: `build/video/ep2-ko.mp4`(1:33), `build/video/ep2-en.mp4`(1:25) · 음성 Gemini `Kore` · 썸네일 `build/video/ep2-{ko,en}-thumb.png`(1280×720)
+- 영상: `build/video/ep2-ko.mp4`(1:30), `build/video/ep2-en.mp4`(1:25) · 음성 Gemini `Kore` · 썸네일 `build/video/ep2-{ko,en}-thumb.png`(1280×720)
 - 자막: [ep2-ko.srt](./ep2-ko.srt), [ep2-en.srt](./ep2-en.srt) — 영상에 자막이 이미 들어가 있다. 올리면 검색·번역용으로 쓰인다(화면 자막과 겹치지 않게 "자막 기본 끔" 권장)
 - 챕터 시각은 `ep2-{ko,en}-chapters.txt` 를 그대로 붙인다(영상을 다시 만들면 바뀐다 — `node scripts/video/ytdoc.mjs ep2` 로 이 문서를 다시 만든다)
 - 공개 범위·업로드는 사용자가 정한다. 다른 제품 이름은 설명 본문에만 쓰고 태그에는 넣지 않는다.
@@ -23,9 +23,9 @@ DariTerm 사용법 2 · 여러 서버에 한 번에 명령 (창 나누기·일�
 0:11 같은 서버 하나 더
 0:26 여러 서버를 한 화면에
 0:36 일괄 입력
-0:53 명령 모음
-1:09 운영 서버 보호
-1:20 다음 회
+0:51 명령 모음
+1:07 운영 서버 보호
+1:17 다음 회
 
 ▶ 이 영상에 나오는 것
 - Ctrl+Shift+D / Ctrl+Shift+E: 같은 서버를 오른쪽·아래에 하나 더(로그를 보며 작업)

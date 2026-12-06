@@ -2,7 +2,7 @@
 
 **Status**: in-progress
 **Started**: 2026-12-04
-**Last update**: 2026-12-05
+**Last update**: 2026-12-06
 **Active agent**: main
 **Branch**: main
 
@@ -26,7 +26,8 @@
 - [x] 2-1. 찍다 찾은 결함 수정: `SftpPanel.tsx` 세션이 목록에서 빠진 순간 `info!.protocol` 로 화면 전체 오류 → "연결 기다리는 중"
 - [x] 3. 영상 도구 `frontend/scripts/video/`: `record.mjs`(npm run video -- <회차> --lang ko|en [--rate n]) · `tts.ps1` · `scenes/ep0.mjs` · 자막 띠·커서·단축키 표시층 · 썸네일(영상 장면 + 제목) · 자막/챕터 사본을 `docs/video/` 로 (D196)
 - [x] 4. 0회(소개) 시범 영상 — Gemini `Kore` ko 1:17 · en 1:12. 사용자 "마음에 들었어. 모두 만들어줘." (2026-12-05)
-- [~] 5. 1~7회 — 대본 `scenes/ep1~7.mjs` 모두 작성·Windows 음성 시험 녹화 통과. Gemini 완성: ep1~3 ko·en, ep4 ko. **남음: ep4 en, ep5~7 ko·en (Gemini 요청 7회 — 2026-12-05 한도 소진, 2026-12-06 17시 KST 이후)**
+- [~] 5. 1~7회 — 대본 `scenes/ep1~7.mjs` 모두 작성·Windows 음성 시험 녹화 통과. Gemini 완성: ep1~3 ko·en, ep4 ko·en, ep5 ko, ep6 ko. **남음: ep5 en, ep6 en, ep7 ko·en (요청 4회, 2026-12-06 17시 KST 이후)**
+  - 2026-12-06: 일괄 소리 자르기를 "문단 길이가 글자 몫에 맞는지"로 바꿈(배율 여러 시작점에서 맞춤). 받아쓰기로 확인하니 옛 방식이 **ep2 ko·ep4 ko 에서 한 문장을 다음 장면 소리로 넘겼었다** → 받아 둔 소리로 다시 자르고 다시 녹화(요청 없음). 통합 로그 표시 줄 `— X 모으기 시작 —` 이 영어 화면에도 한국어로 나오던 것 → 가짜 백엔드가 `be.mlog.mark.*` 문구를 쓰게 고치고 ep0 en·ep4 en 다시 녹화
 - [~] 6. `docs/video/` 유튜브 자료 — ep0~3 `ep<N>.md` 완성. ep4~7 은 두 언어 영상 뒤 `node scripts/video/ytdoc.mjs ep4 ep5 ep6 ep7`
 
 ---
@@ -41,6 +42,7 @@
 - `docs/host-settings/{09_video-tts-key.md,README.md,check.ps1,setup.ps1}`, `frontend/scripts/video/{tts-gemini,tts-azure}.mjs`
 - `frontend/scripts/video/{record.mjs,tts.ps1,scenes/ep0.mjs}`, `docs/video/{README.md,ep0.md,ep0-*.srt,ep0-*-chapters.txt}`, `.gitignore`(build/video/), `docs/decisions.md`(D196), `.claude/known-issues.md`(KI-022 resolved), `../CLAUDE.md`(다음 KI-023)
 - 2026-12-05: `frontend/scripts/video/{ytdoc.mjs,scenes/ep1~7.mjs}`, `docs/video/ep1~3.md`, `ep1~7-*.srt|chapters.txt`, `.claude/known-issues.md`(KI-023 active), `spec/QUESTIONS.md`(Q27), `../CLAUDE.md`(다음 KI-024), `docs/decisions.md`(D198)
+- 2026-12-06: `frontend/scripts/video/tts-gemini.mjs`(splitPcm), `frontend/src/ipc/fakeBackend.ts`(통합 로그 표시 줄 문구), `docs/video/ep4.md`
 - 가짜 백엔드(2026-12-05): 가져오기 적용·이어 보내기 질문·끊김·취소(`fakeSftp.ts`), 파일 목록 `parent`(위쪽 화살표), 명령 출력 비동기(매크로 되풀이 방지)·`git pull` 등 출력, 접속 안내 줄(경유 서버·포워딩 결과), `backup.export` 예시 경로, 통합 로그 기록 경로 이스케이프
 
 ---
@@ -63,8 +65,9 @@
 
 ## Resume hint
 
-- **다음**: 2026-12-06 17시(KST) 이후 Gemini 한도가 다시 채워지면 frontend 에서
-  `export GEMINI_API_KEY="$(powershell -NoProfile -Command "[Environment]::GetEnvironmentVariable('GEMINI_API_KEY','User')" | tr -d '')"` 뒤
+- **다음**: 17시(KST) 이후 Gemini 한도가 다시 채워지면 ep5 en, ep6 en, ep7 ko·en 만 남음(아래 명령의 회차만 바꿈). 옛 안내:
+  `export GEMINI_API_KEY="$(powershell -NoProfile -Command "[Environment]::GetEnvironmentVariable('GEMINI_API_KEY','User')" | tr -d '
+')"` 뒤
   `node scripts/video/record.mjs ep4 --lang en --tts gemini`, 이어서 ep5·ep6·ep7 의 ko·en (요청 7회). 끝나면 `node scripts/video/ytdoc.mjs ep4 ep5 ep6 ep7`, `docs/video/README.md` 회차 표 길이·상태 갱신, 이 WIP 를 done → archive.
 - 만든 뒤 장면 확인: `ffmpeg -ss 12 -i build/video/epN-ko.mp4 -vf "fps=1/4.5,scale=640:-1,tile=3x7" -frames:v 1 sheet.png`.
 - 사용자에게 알릴 것: KI-023(명령 모음 클릭이 운영 서버 위험 명령 확인을 거치지 않음, active)·Q27, Gemini 키는 영상 작업 뒤 삭제·교체 권장(대화에 노출됨), 유튜브 업로드는 사용자.
