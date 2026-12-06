@@ -527,7 +527,7 @@ export function createFakeBackend(): Backend {
         emit('mlog.window', { open: true });
       }
       emit('mlog.state', mlogState());
-      mlogSend([[sid, Date.now(), `— ${label} 모으기 시작 —`, 'start', label]]);
+      mlogSend([[sid, Date.now(), t('be.mlog.mark.start', { name: label }), 'start', label]]);
       return { ok: true };
     },
     'mlog.remove': ([id]) => {
@@ -535,7 +535,7 @@ export function createFakeBackend(): Backend {
       if (!slot) return undefined;
       mlogSlots = mlogSlots.filter((m) => m !== slot);
       emit('mlog.state', mlogState());
-      mlogSend([[slot.sessionId, Date.now(), `— ${slot.label} 빠짐 —`, 'end', slot.label]]);
+      mlogSend([[slot.sessionId, Date.now(), t('be.mlog.mark.end', { name: slot.label }), 'end', slot.label]]);
       return undefined;
     },
     'mlog.ack': () => undefined,
