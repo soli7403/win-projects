@@ -204,8 +204,11 @@ function ImportBody({ onClose }: { onClose: () => void }) {
       }
     >
       <div className="set-notice" style={{ lineHeight: 1.6 }}>
-        <Rich text={t('import.intro')} />
-        {vaultLocked && t('import.lockedNote')}
+        {/* 안내 상자는 flex 라 글 조각(글·코드 칸)을 한 덩이로 감싸야 한 문단으로 흐른다 */}
+        <div>
+          <Rich text={t('import.intro')} />
+          {vaultLocked && t('import.lockedNote')}
+        </div>
       </div>
 
       <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
