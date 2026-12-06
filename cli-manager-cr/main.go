@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"log"
 	"log/slog"
+	"runtime"
 	"sync"
 	"time"
 
@@ -86,6 +87,7 @@ func (pApp *App) Reply(szRequestId string, szValueJson string) {
 }
 
 func main() {
+	extendMacPath() // 맥: Finder 로 띄운 앱의 짧은 PATH 에 Homebrew 등을 덧붙인다 (D211, KI-027)
 	if szVer := productVersion(gbyWailsJson); szVer != "" {
 		app.G_cszAppVersion = szVer // 버전은 wails.json 한 곳 (D82)
 	}
@@ -125,6 +127,19 @@ func main() {
 			},
 		},
 		LogLevel: slog.LevelError,
+		// 맥: ⌘Q·Dock 의 "종료"·로그아웃도 본창 닫기와 같은 길(연결된 세션이 있으면 묻기)로 보낸다 (D209).
+		// 주 스레드에서 불리므로 여기서 묻지 않고 본창 닫기를 따로 띄운 뒤 이번 종료는 멈춘다.
+		ShouldQuit: func() bool {
+			if runtime.GOOS != "darwin" || winHost.closing() {
+				return true
+			}
+			pMain := winHost.main()
+			if pMain == nil || winHost.quitIfNothingToAsk() {
+				return true
+			}
+			go pMain.Close() // 연결된 세션이 있다 — 본창 닫기 확인으로
+			return false
+		},
 		Windows: application.WindowsOptions{
 			AdditionalBrowserArgs: debugBrowserArgs(), // 개발 빌드에서만 값이 있다
 			WndProcInterceptor:    dockInterceptor(auxWins),
@@ -139,6 +154,9 @@ func main() {
 		},
 	})
 	emitter.setApp(wailsApp)
+	if pMenu := appMenu(); pMenu != nil {
+		wailsApp.Menu.SetApplicationMenu(pMenu) // 맥 메뉴 막대 (D209)
+	}
 
 	pService, errService := app.NewService(szDataDir, emitter)
 	if errService != nil {
@@ -230,6 +248,13 @@ func (pWin *wailsWindow) Notify(szTitle string, szBody string) error {
 	pWin.onceNotify.Do(func() {
 		pWin.pNotifier = notifications.New()
 		pWin.errNotify = pWin.pNotifier.ServiceStartup(context.Background(), application.ServiceOptions{})
+		// macOS 는 앱이 처음 알림을 띄우기 전에 사용자에게 허락을 받아야 한다 — 처음 한 번만 묻는다 (D206).
+		// 앱 묶음(DariTerm.app, 묶음 식별자)으로 실행할 때만 된다.
+		if pWin.errNotify == nil && runtime.GOOS == "darwin" {
+			if bOk, errCheck := pWin.pNotifier.CheckNotificationAuthorization(); errCheck == nil && !bOk {
+				_, _ = pWin.pNotifier.RequestNotificationAuthorization()
+			}
+		}
 	})
 	if pWin.errNotify != nil {
 		return pWin.errNotify

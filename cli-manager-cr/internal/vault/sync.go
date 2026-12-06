@@ -48,6 +48,7 @@ func headerOf(file vaultFile) vaultFile {
 	file.M_slItems = []itemRecord{}
 	file.M_szOsWrapped = ""
 	file.M_szOsWrappedWin = ""
+	file.M_szOsWrappedMac = ""
 	return file
 }
 

@@ -1,4 +1,4 @@
-//go:build !windows
+//go:build !windows && !darwin
 
 package main
 
@@ -33,6 +33,9 @@ func workArea(pWin *application.WebviewWindow) (rect, bool) {
 	w := pScreen.WorkArea
 	return rect{X: w.X, Y: w.Y, W: w.Width, H: w.Height}, true
 }
+
+// mouseButtonDown 은 왼쪽 마우스 버튼이 눌려 있는지다. 여기서는 알 수 없어 false — 움직임이 멈추면 놓은 것으로 본다.
+func mouseButtonDown() bool { return false }
 
 // dockInterceptor 는 Windows 밖에서는 쓰지 않는다(놓을 때만 붙인다).
 func dockInterceptor(fnWins func() []*auxWindow) func(hWnd uintptr, uiMsg uint32, wParam, lParam uintptr) (uintptr, bool) {

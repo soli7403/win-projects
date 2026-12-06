@@ -9,6 +9,7 @@ type vaultFile struct {
 	M_recoveryWrapped *cipherBlob  `json:"recoveryWrapped,omitempty"`
 	M_szOsWrapped     string       `json:"osWrapped,omitempty"`
 	M_szOsWrappedWin  string       `json:"osWrappedWin,omitempty"`
+	M_szOsWrappedMac  string       `json:"osWrappedMac,omitempty"` // macOS 키체인 키로 감싼 볼트 키 (D205)
 	M_slItems         []itemRecord `json:"items"`
 }
 

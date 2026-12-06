@@ -26,6 +26,7 @@ import { HexSendDialog } from './HexSendDialog';
 import { failedCount } from '../lib/forwards';
 import { useSessionTraffic } from '../state/traffic';
 import { formatBytes, formatBytesCompact } from '../lib/format';
+import { macKeyText } from '../lib/keys';
 
 const PANE_MIME = 'application/x-dariterm-pane';
 /** 사이드바 서버 끌어 놓기 MIME(에이전트 B 가 dragstart 에서 설정). */
@@ -359,9 +360,9 @@ function PaneView({ tab, pane, total }: { tab: Tab; pane: PaneNode; total: numbe
     }
   };
   const menu: MenuItem[] = [
-    { label: tr('common.copy'), shortcut: 'Ctrl+Shift+C', disabled: !hasSession, onSelect: () => { const sel = termHandles.get(pane.id)?.getSelection(); if (sel) void getBackend().invoke('clip.writeText', [sel]).catch(() => undefined); } },
-    { label: tr('paste.ok'), shortcut: 'Ctrl+V', disabled: !hasSession, onSelect: () => { const t = termHandles.get(pane.id); if (t && pane.sessionId) void pasteFromClipboard(pane.id, pane.sessionId, t); } },
-    { label: info?.canSftp || info?.protocol === 'local' ? tr('pane.pasteImagePath') : tr('pane.pasteImageServer'), shortcut: 'Ctrl+Alt+V', disabled: !hasSession || (!info?.canSftp && info?.protocol !== 'local'), onSelect: () => { if (pane.sessionId) void forceImagePaste(pane.sessionId, targetsFor(pane.id, pane.sessionId)); } },
+    { label: tr('common.copy'), shortcut: macKeyText('Ctrl+Shift+C'), disabled: !hasSession, onSelect: () => { const sel = termHandles.get(pane.id)?.getSelection(); if (sel) void getBackend().invoke('clip.writeText', [sel]).catch(() => undefined); } },
+    { label: tr('paste.ok'), shortcut: macKeyText('Ctrl+V'), disabled: !hasSession, onSelect: () => { const t = termHandles.get(pane.id); if (t && pane.sessionId) void pasteFromClipboard(pane.id, pane.sessionId, t); } },
+    { label: info?.canSftp || info?.protocol === 'local' ? tr('pane.pasteImagePath') : tr('pane.pasteImageServer'), shortcut: macKeyText('Ctrl+Alt+V'), disabled: !hasSession || (!info?.canSftp && info?.protocol !== 'local'), onSelect: () => { if (pane.sessionId) void forceImagePaste(pane.sessionId, targetsFor(pane.id, pane.sessionId)); } },
     { separator: true },
     { label: tr('pane.selectAll'), disabled: !hasSession, onSelect: () => selectAllInPane(pane.id) },
     { label: tr('pane.clear'), disabled: !hasSession, onSelect: () => termHandles.get(pane.id)?.clear() },

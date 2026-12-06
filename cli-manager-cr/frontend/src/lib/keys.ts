@@ -85,10 +85,25 @@ function normalizeCode(code: string): string {
   return digit ? `Digit${digit[1]}` : code;
 }
 
-/** 누른 키를 조합 글자로 바꾼다(예: 'Ctrl+Shift+KeyT'). 조합 키만 눌렀거나 Win 키가 끼면 빈 글자. */
-export function comboOf(e: KeyLike): string {
-  if (!e.code || MODIFIER_CODES.test(e.code) || e.metaKey) return '';
-  return `${e.ctrlKey ? 'Ctrl+' : ''}${e.altKey ? 'Alt+' : ''}${e.shiftKey ? 'Shift+' : ''}${normalizeCode(e.code)}`;
+/** 맥(macOS)에서 도는지. 맥에서는 ⌘ 키가 앱 단축키의 Ctrl 자리를 맡는다 (D204). */
+export const IS_MAC = typeof navigator !== 'undefined' && /Mac/.test(navigator.platform || navigator.userAgent || '');
+
+/**
+ * 누른 키를 조합 글자로 바꾼다(예: 'Ctrl+Shift+KeyT'). 조합 키만 눌렀거나 Win 키가 끼면 빈 글자.
+ * 맥(mac=true)에서는 ⌘ 를 'Ctrl+' 로 적고(저장 형식은 Windows 와 같다), 진짜 Ctrl 이 끼면 셸로 보내야 하므로 빈 글자다.
+ * 다만 Ctrl+Tab(⌘Tab 은 맥이 앱 전환에 쓴다)은 그대로 둔다.
+ */
+export function comboOf(e: KeyLike, mac: boolean = IS_MAC): string {
+  if (!e.code || MODIFIER_CODES.test(e.code)) return '';
+  let ctrl = e.ctrlKey;
+  if (mac) {
+    if (e.ctrlKey && e.metaKey) return '';
+    if (e.ctrlKey && e.code !== 'Tab') return '';
+    ctrl = e.ctrlKey || !!e.metaKey;
+  } else if (e.metaKey) {
+    return '';
+  }
+  return `${ctrl ? 'Ctrl+' : ''}${e.altKey ? 'Alt+' : ''}${e.shiftKey ? 'Shift+' : ''}${normalizeCode(e.code)}`;
 }
 
 const CODE_TEXT: Record<string, string> = {
@@ -98,13 +113,37 @@ const CODE_TEXT: Record<string, string> = {
   PageUp: 'PgUp', PageDown: 'PgDn', NumpadMultiply: 'Num *', NumpadDivide: 'Num /', NumpadDecimal: 'Num .',
 };
 
-/** 조합 글자를 화면 표기로 바꾼다('Ctrl+Shift+KeyT' → 'Ctrl+Shift+T'). 빈 글자는 그대로 빈 글자. */
-export function comboText(combo: string): string {
+/**
+ * 조합 글자를 화면 표기로 바꾼다('Ctrl+Shift+KeyT' → 'Ctrl+Shift+T'). 빈 글자는 그대로 빈 글자.
+ * 맥에서는 맥 표기 순서(⌥⇧⌘)의 기호로 붙여 쓴다('Ctrl+Shift+KeyT' → '⇧⌘T'). Tab 과 함께인 Ctrl 은 진짜 Ctrl(⌃)이다.
+ */
+export function comboText(combo: string, mac: boolean = IS_MAC): string {
   if (!combo) return '';
   const parts = combo.split('+');
   const code = parts.pop() ?? '';
   const text = CODE_TEXT[code] ?? code.replace(/^Key(?=[A-Z]$)/, '').replace(/^Digit(?=[0-9]$)/, '');
-  return [...parts, text].join('+');
+  if (!mac) return [...parts, text].join('+');
+  const ctrl = parts.includes('Ctrl') ? (code === 'Tab' ? '⌃' : '⌘') : '';
+  return `${code === 'Tab' ? ctrl : ''}${parts.includes('Alt') ? '⌥' : ''}${parts.includes('Shift') ? '⇧' : ''}${code === 'Tab' ? '' : ctrl}${text}`;
+}
+
+/**
+ * 글 속의 단축키 표기('Ctrl+Shift+F', 'Ctrl+Tab / Ctrl+1~9')를 맥 표기로 바꾼다(mac 이 아니면 그대로, D204).
+ * 터미널 복사·붙여넣기(Ctrl+Shift+C·Ctrl+Shift+V·Ctrl+V)는 맥의 ⌘C·⌘V 로, Tab 과 함께인 Ctrl 은 ⌃ 로 적는다.
+ * Ctrl 이 없는 조합도 맥 기호로(Shift+Enter → ⇧Enter, Alt+방향키 → ⌥방향키, D209) — 셸로 가는 Ctrl+C 같은 문구에는 쓰지 않는다(호출부가 고른다).
+ */
+export function macKeyText(text: string, mac: boolean = IS_MAC): string {
+  if (!mac || !text) return text;
+  return text.replace(/(?:(?:Ctrl|Alt|Shift)\+)+(?:Enter|Tab|Insert|[A-Z0-9](?:~[0-9])?|[=-](?![\w=-]))/g, (combo) => {
+    const parts = combo.split('+');
+    const key = parts.pop() ?? '';
+    if (!parts.includes('Alt') && (key === 'C' || key === 'V') && (combo === 'Ctrl+Shift+C' || combo === 'Ctrl+Shift+V' || combo === 'Ctrl+V')) return `⌘${key}`;
+    // 숫자(범위 '1~9' 포함)는 자리표시 Digit0 으로 표기를 만든 뒤 끝의 0 을 원래 글자로 바꾼다.
+    const digit = /^[0-9]/.test(key);
+    const code = key === 'Enter' || key === 'Tab' || key === 'Insert' ? key : key === '=' ? 'Equal' : key === '-' ? 'Minus' : digit ? 'Digit0' : `Key${key}`;
+    const shown = comboText([...parts, code].join('+'), true);
+    return digit ? shown.slice(0, -1) + key : shown;
+  }).replace(/\bAlt\+/g, '⌥'); // Ctrl 없는 Alt 조합(창 이동 Alt+방향키 등)도 맥의 Option 기호로
 }
 
 /**
@@ -186,3 +225,16 @@ export function assignShortcut(overrides: ShortcutOverrides | null | undefined, 
 
 /** 설정 화면이 키를 받는 중이면 true. 그동안 앱 단축키와 모달의 Esc 닫기는 쉰다. */
 export const keyCapture = { active: false };
+
+/**
+ * 목록에서 지우기 키인지 본다. 맥 키보드에는 앞으로 지우는 Delete 키가 없어(⌫ 는 Backspace) Finder 처럼 ⌘⌫ 도 받는다 (D209).
+ */
+export function isDeleteKey(e: { key: string; metaKey: boolean; ctrlKey: boolean; altKey: boolean }, mac: boolean = IS_MAC): boolean {
+  if (e.key === 'Delete') return true;
+  return mac && e.key === 'Backspace' && e.metaKey && !e.ctrlKey && !e.altKey;
+}
+
+/** 메뉴에 보이는 지우기 키 표기. */
+export function deleteKeyText(mac: boolean = IS_MAC): string {
+  return mac ? '⌘⌫' : 'Delete';
+}

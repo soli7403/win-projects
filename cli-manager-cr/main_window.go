@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync"
+	"sync/atomic"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
@@ -20,6 +22,8 @@ type lifecycleWindow struct {
 	szDataDir string
 	pService  *app.Service
 	bClosing  bool // 종료를 확정했다 — 그 뒤의 창 닫기는 묻지 않는다
+	// bAsking 은 닫기 확인을 묻는 중이다 — 그동안 온 닫기(⌘Q 를 또 누름 등)는 또 묻지 않고 멈춘다(맥 시트는 기다리므로, D209).
+	bAsking atomic.Bool
 }
 
 // main 은 본창을 돌려준다 (만들기 전이면 nil).
@@ -100,25 +104,49 @@ func (pWin *lifecycleWindow) beforeClose() bool {
 	pService := pWin.pService
 	slConnected := app.ConnectedSessions(pService.SessionInfos())
 	if app.NeedsCloseConfirm(len(slConnected)) {
+		if !pWin.bAsking.CompareAndSwap(false, true) {
+			return true // 이미 묻는 중
+		}
+		defer pWin.bAsking.Store(false)
 		szQuit, szCancel := i18n.T("be.close.quit"), i18n.T("common.cancel")
-		szChoice := ""
 		dlg := pWin.pApp.Dialog.Question().
 			SetTitle("DariTerm").
 			SetMessage(app.CloseConfirmText(len(slConnected), app.CountKeepSessions(slConnected)))
 		if pMain := pWin.main(); pMain != nil {
+			if runtime.GOOS == "darwin" {
+				// 맥: 시트는 본창에 붙어 나온다 — 최소화·가린(⌘H) 채 ⌘Q·Dock 종료를 하면 보이지 않으므로 앞으로 가져온다.
+				pMain.UnMinimise()
+				pMain.Show()
+				pMain.Focus()
+			}
 			dlg.AttachToWindow(pMain)
 		}
-		dlg.AddButton(szQuit).OnClick(func() { szChoice = szQuit })
-		dlg.AddButton(szCancel).OnClick(func() { szChoice = szCancel }).SetAsDefault().SetAsCancel()
-		dlg.Show() // 버튼 콜백까지 끝난 뒤 돌아온다
+		szChoice := askOkCancel(dlg, szQuit, szCancel, nil) // 맥은 시트가 닫힐 때까지 기다린다(D209)
 		if !app.IsQuitChoice(szChoice, false) {
 			return true
 		}
+		pWin.markClosing() // 묻기를 풀기 전에 종료를 확정 — 그 사이 온 ⌘Q 가 또 묻지 않게
 	}
 	if rememberWindow(pService) {
 		pWin.saveWindow()
 	}
 	return false
+}
+
+// quitIfNothingToAsk 는 맥의 종료 요청(⌘Q·Dock·로그아웃, 주 스레드)에서 부른다: 물을 것이 없으면(연결된 세션 없음)
+// 창 상태를 저장하고 종료를 확정해 true — 그러면 로그아웃·재시동이 이 앱 때문에 취소되지 않는다. 물을 것이 있으면 false.
+func (pWin *lifecycleWindow) quitIfNothingToAsk() bool {
+	if pWin.pService == nil {
+		return true
+	}
+	if app.NeedsCloseConfirm(len(app.ConnectedSessions(pWin.pService.SessionInfos()))) {
+		return false
+	}
+	if rememberWindow(pWin.pService) {
+		pWin.saveWindow() // 주 스레드에서는 InvokeSync 가 그 자리에서 돈다
+	}
+	pWin.markClosing()
+	return true
 }
 
 // saveWindow 는 닫기 직전의 창 상태를 window.json 에 저장한다 (최대화면 일반 상태를 보존).

@@ -35,9 +35,13 @@ func (pService *Service) registerShell() {
 }
 
 // openWithShell 은 운영체제 기본 프로그램으로 주소나 폴더를 연다.
+// macOS 는 open, 그 밖의 유닉스는 xdg-open (KI-024: 맥에서도 xdg-open 을 불러 조용히 실패했다).
 func openWithShell(szTarget string) error {
-	if runtime.GOOS == "windows" {
+	switch runtime.GOOS {
+	case "windows":
 		return exec.Command("rundll32", "url.dll,FileProtocolHandler", szTarget).Start()
+	case "darwin":
+		return exec.Command("open", szTarget).Start()
 	}
 	return exec.Command("xdg-open", szTarget).Start()
 }

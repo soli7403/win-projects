@@ -14,6 +14,8 @@ import { sessionsIn, findPane, type LayoutNode } from '../lib/layout';
 import { matchesDangerous, LineTracker, pasteLineCount } from '../lib/termGuard';
 import { decodeOsc52 } from '../lib/osc52';
 import { activeShortcut } from '../state/shortcuts';
+import { termFontFamily } from '../lib/fonts';
+import { IS_MAC } from '../lib/keys';
 import { resolveTermTheme } from '../lib/termThemes';
 import { attachHighlighter, type Highlighter } from '../lib/termHighlight';
 import { attachFindMarks, type FindMarks } from '../lib/termFind';
@@ -300,8 +302,9 @@ function createKeptTerm(sessionId: string, paneId: string, host: HTMLElement): K
   const tracker = new LineTracker();
   const st = useApp.getState().store?.settings;
   const theme = resolveTermTheme(st?.terminalTheme);
+  el.style.setProperty('--term-bg', theme.background); // 줄 아래 남는 자리도 테마 배경으로(app.css .xterm-viewport)
   const t = new Terminal({
-    fontFamily: st?.fontFamily,
+    fontFamily: termFontFamily(st?.fontFamily),
     fontSize: st?.fontSize ?? 14,
     lineHeight: st?.lineHeight ?? 1.15,
     cursorStyle: st?.cursorStyle ?? 'block',
@@ -332,9 +335,9 @@ function createKeptTerm(sessionId: string, paneId: string, host: HTMLElement): K
   });
   const fit = new FitAddon();
   t.loadAddon(fit);
-  // 링크: Ctrl+클릭으로 기본 브라우저에서 연다(terminal.md §1).
+  // 링크: Ctrl+클릭(맥은 ⌘+클릭)으로 기본 브라우저에서 연다(terminal.md §1, D204).
   t.loadAddon(new WebLinksAddon((ev, uri) => {
-    if (!ev.ctrlKey) return;
+    if (!(IS_MAC ? ev.metaKey : ev.ctrlKey)) return;
     void getBackend().invoke('app.openExternal', [uri]).catch(() => undefined);
   }));
   // open 은 문서에 붙은 요소에서 해야 글자 크기를 잴 수 있으므로 칸에 먼저 붙인다.
@@ -395,11 +398,36 @@ function createKeptTerm(sessionId: string, paneId: string, host: HTMLElement): K
     if (e.type !== 'keydown') return true;
     if (useUi.getState().dialogs.length > 0) return false;
     if (activeShortcut(e)) return false;
+    // 맥: ⌘C 복사·⌘V 붙여넣기·⌥⌘V 그림 붙여넣기·⌘A 모두 선택. 그 밖의 ⌘ 조합은 셸로 보내지 않고 메뉴(⌘Q·⌘W·⌘M 등)에 맡긴다 (D204).
+    if (IS_MAC && e.metaKey && !e.ctrlKey) {
+      const plain = !e.shiftKey && !e.altKey;
+      if (e.code === 'KeyC' && plain) {
+        e.preventDefault();
+        if (t.hasSelection()) void copySelection(t);
+        return false;
+      }
+      if (e.code === 'KeyV' && e.altKey && !e.shiftKey) {
+        e.preventDefault();
+        void forceImagePaste(sessionId, targetsFor(k.paneId, sessionId));
+        return false;
+      }
+      if (e.code === 'KeyV' && !e.altKey) {
+        e.preventDefault();
+        void pasteFromClipboard(k.paneId, sessionId, t);
+        return false;
+      }
+      if (e.code === 'KeyA' && plain) {
+        e.preventDefault();
+        t.selectAll();
+        return false;
+      }
+      return false;
+    }
     if (e.ctrlKey && e.shiftKey && e.code === 'KeyC') {
       void copySelection(t);
       return false;
     }
-    if (e.ctrlKey && !e.shiftKey && !e.altKey && e.code === 'KeyC' && t.hasSelection()) {
+    if (!IS_MAC && e.ctrlKey && !e.shiftKey && !e.altKey && e.code === 'KeyC' && t.hasSelection()) {
       void copySelection(t);
       t.clearSelection();
       return false;
@@ -412,7 +440,8 @@ function createKeptTerm(sessionId: string, paneId: string, host: HTMLElement): K
       void forceImagePaste(sessionId, targetsFor(k.paneId, sessionId));
       return false;
     }
-    const pasteKey = (e.ctrlKey && e.code === 'KeyV' && !e.shiftKey && !e.altKey && useApp.getState().store?.settings.ctrlVPaste)
+    // 맥은 ⌘V 로 붙여넣으므로 Ctrl+V 는 셸로 보낸다(vim 의 블록 선택 등, D204).
+    const pasteKey = (!IS_MAC && e.ctrlKey && e.code === 'KeyV' && !e.shiftKey && !e.altKey && useApp.getState().store?.settings.ctrlVPaste)
       || (e.ctrlKey && e.shiftKey && e.code === 'KeyV')
       || (e.shiftKey && e.code === 'Insert');
     if (pasteKey) {
@@ -437,9 +466,9 @@ function createKeptTerm(sessionId: string, paneId: string, host: HTMLElement): K
   };
   el.addEventListener('contextmenu', onContext, true);
 
-  // Ctrl+휠: 글자 크기 ±1(8~32), 페이지 스크롤은 막는다(shortcuts.md §3).
+  // Ctrl+휠(맥은 ⌘+휠도): 글자 크기 ±1(8~32), 페이지 스크롤은 막는다(shortcuts.md §3).
   const onWheel = (ev: WheelEvent) => {
-    if (!ev.ctrlKey) return;
+    if (!(ev.ctrlKey || (IS_MAC && ev.metaKey))) return;
     ev.preventDefault();
     const st3 = useApp.getState().store;
     if (!st3) return;
@@ -534,13 +563,14 @@ export function TerminalView({ paneId, sessionId, focused }: Props) {
     const t = termRef.current;
     if (!t || !settings) return;
     const theme = resolveTermTheme(settings.terminalTheme);
-    t.options.fontFamily = settings.fontFamily;
+    t.options.fontFamily = termFontFamily(settings.fontFamily);
     t.options.fontSize = settings.fontSize;
     t.options.lineHeight = settings.lineHeight;
     t.options.cursorStyle = settings.cursorStyle;
     t.options.cursorBlink = settings.cursorBlink;
     t.options.scrollback = settings.scrollback;
     t.options.theme = { ...t.options.theme, background: theme.background, foreground: theme.foreground, cursor: theme.cursor, selectionBackground: theme.selectionBackground, overviewRulerBorder: theme.background };
+    t.element?.closest<HTMLElement>('.term-keep')?.style.setProperty('--term-bg', theme.background);
     fitRef.current?.fit();
   }, [settings]);
 

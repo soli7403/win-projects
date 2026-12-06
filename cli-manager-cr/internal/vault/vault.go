@@ -15,9 +15,6 @@ import (
 // G_cszVaultKeyAad 는 볼트 키를 감쌀 때 쓰는 추가 인증 데이터다.
 const G_cszVaultKeyAad = "vault-key"
 
-// G_cszOsUnlockKind 는 OS 잠금 해제 방식 이름이다 (data/vault.md §7).
-const G_cszOsUnlockKind = "windows"
-
 // G_ciMinPasswordLen 은 앱 잠금 비밀번호 최소 글자 수다.
 const G_ciMinPasswordLen = 8
 
@@ -89,7 +86,7 @@ func (pv *Vault) Status() Status {
 		M_bUnlocked:          pv.bKey != nil,
 		M_bOsUnlockAvailable: G_bOsUnlockSupported,
 	}
-	if pv.pfile != nil && pv.pfile.M_szOsWrappedWin != "" {
+	if pv.pfile != nil && *osWrappedOf(pv.pfile) != "" {
 		status.M_bOsUnlockEnabled = true
 	}
 	if G_bOsUnlockSupported {

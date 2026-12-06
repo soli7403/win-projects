@@ -23,6 +23,7 @@ import { findPane, findPaneBySession, sessionsIn, type LayoutNode } from '../lib
 // 이 파일은 t 를 탭 변수 이름으로 쓰므로 번역 함수는 tr 로 가져온다(D75).
 import { saveSettings } from '../state/settings';
 import { t as tr } from '../i18n';
+import { IS_MAC, deleteKeyText, isDeleteKey } from '../lib/keys';
 
 /** 이 서버의 열린 칸 목록(모든 탭, 탭 순서대로). */
 function panesOfHost(hostId: string): { tabId: string; paneId: string }[] {
@@ -287,7 +288,7 @@ export function Sidebar() {
     { label: h.favorite ? tr('sb.unfavorite') : tr('sb.favorite'), onSelect: () => void toggleFavorite(h) },
     { label: tr('sb.copyAddress'), onSelect: () => void copyAddress(h) },
     { separator: true },
-    { label: tr('common.delete'), danger: true, onSelect: () => void removeHost(h) },
+    { label: tr('common.delete'), danger: true, shortcut: deleteKeyText(), onSelect: () => void removeHost(h) },
   ];
 
   const folderMenu = (g: Group): MenuItem[] => [
@@ -304,7 +305,7 @@ export function Sidebar() {
     else if (e.key === 'Escape' && multiOn) setMulti([]);
     // 여러 개 선택 상태에서는 Delete(일괄 삭제)만 받는다.
     if (multiOn && !(e.target instanceof HTMLInputElement)) {
-      if (e.key === 'Delete') void removeHosts(multiSel);
+      if (isDeleteKey(e)) void removeHosts(multiSel);
       return;
     }
     if (e.key === 'Enter' && searching) {
@@ -314,8 +315,8 @@ export function Sidebar() {
     }
     if (!h || e.target instanceof HTMLInputElement) return;
     if (e.key === 'F2') openEditor({ kind: 'host', hostId: h.id, groupId: null });
-    if (e.key === 'Delete') void removeHost(h);
-    if (e.key === 'Enter') void openHost(h.id, e.ctrlKey ? { kind: 'rightGroup' } : e.shiftKey ? { kind: 'split', dir: 'col' } : { kind: 'tab' });
+    if (isDeleteKey(e)) void removeHost(h);
+    if (e.key === 'Enter') void openHost(h.id, e.ctrlKey || (IS_MAC && e.metaKey) ? { kind: 'rightGroup' } : e.shiftKey ? { kind: 'split', dir: 'col' } : { kind: 'tab' });
   };
 
   const hostRow = (h: Host, depth: number, opts: { selectable?: boolean } = { selectable: true }) => {

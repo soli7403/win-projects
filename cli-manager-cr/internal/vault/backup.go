@@ -25,6 +25,7 @@ func (pv *Vault) ImportFile(raw json.RawMessage) error {
 	}
 	file.M_szOsWrapped = ""
 	file.M_szOsWrappedWin = ""
+	file.M_szOsWrappedMac = ""
 	pv.mtxData.Lock()
 	wipe(pv.bKey)
 	pv.bKey = nil

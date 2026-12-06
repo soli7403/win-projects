@@ -59,7 +59,11 @@ type auxWindow struct {
 
 	// mtxOpen 은 open 을 한 번에 하나씩 돌게 한다 — 확인(창이 없음)과 만들기·대입 사이에 다른 open 이 끼면 창이 둘 생긴다(KI-018).
 	// mtxData 보다 먼저 잡는다(그 반대 순서로 잡는 곳은 없다).
-	mtxOpen   sync.Mutex
+	mtxOpen sync.Mutex
+	// mtxDock 은 붙이기 판단·실행(onDragEnd·settleDrop·followMain·다시 열 때 붙이기)을 한 번에 하나씩 돌게 한다 —
+	// Wails 는 창 이벤트마다 새 고루틴을 띄워, 본창 따라가기와 놓기가 엇갈리면 창 자리와 붙은 쪽(szDock)이 어긋난다.
+	// mtxData 보다 먼저 잡는다. 잡은 채 주 스레드를 부르지만(InvokeSync) 주 스레드는 이 락을 잡지 않는다.
+	mtxDock   sync.Mutex
 	mtxData   sync.Mutex
 	pWin      *application.WebviewWindow
 	bQuietEnd bool   // 프로그램이 닫는 중(묻지 않는다)
@@ -153,13 +157,17 @@ func (pAux *auxWindow) open() {
 	pAux.mtxData.Unlock()
 
 	// 자석 붙이기(D184): 끌기·크기 조절을 놓았을 때 본창 가장자리 가까이면 붙인다. 다시 열 때는 붙어 있던 쪽에 붙인다
-	// (그쪽에 다른 보조 창이 붙어 있으면 떠 있는 채로, D189).
-	pWin.OnWindowEvent(events.Windows.WindowEndMove, func(*application.WindowEvent) { pAux.onDragEnd(pWin) })
-	pWin.OnWindowEvent(events.Windows.WindowEndResize, func(*application.WindowEvent) { pAux.onDragEnd(pWin) })
+	// (그쪽에 다른 보조 창이 붙어 있으면 떠 있는 채로, D189). 놓은 때를 아는 방법은 OS 마다 다르다(watchDragEnd).
+	watchDragEnd(pAux, pWin)
 	var onceDock sync.Once
 	pWin.OnWindowEvent(events.Common.WindowRuntimeReady, func(*application.WindowEvent) {
 		onceDock.Do(func() {
 			if szSavedDock != "" && !pAux.blockedSides()[szSavedDock] {
+				pAux.mtxDock.Lock()
+				defer pAux.mtxDock.Unlock()
+				if pAux.current() != pWin {
+					return
+				}
 				pAux.dockTo(pWin, szSavedDock, true)
 			}
 		})
@@ -251,32 +259,27 @@ func (pAux *auxWindow) mainUsable() (rect, bool) {
 // onDragEnd 는 창을 끌거나 크기를 바꾼 뒤 놓았을 때다: 붙어 있다가 크기만 바꿨으면 그 쪽에 다시 맞추고,
 // 아니면 본창 가장자리와의 거리로 붙일지 뗄지 정한다.
 func (pAux *auxWindow) onDragEnd(pWin *application.WebviewWindow) {
-	mon, bOk := visibleRect(pWin)
-	if !bOk {
-		return
+	pAux.mtxDock.Lock()
+	defer pAux.mtxDock.Unlock()
+	if pAux.current() != pWin {
+		return // 닫힌 앞 창의 늦은 이벤트 — 새 창의 상태를 건드리지 않는다
 	}
+	// 끄는 도중 상태는 창을 읽지 못해도 비운다 — 다음 끌기로 넘기지 않는다.
 	pAux.mtxData.Lock()
 	szDock, last := pAux.szDock, pAux.lastDock
 	bMoving, szPending := pAux.bMoving, pAux.szPending
 	pAux.bMoving, pAux.szPending = false, ""
 	pAux.mtxData.Unlock()
-	if bMoving {
-		// 끄는 도중 자석(WM_MOVING)이 정한 쪽대로: 붙었으면 그쪽에 맞추고, 아니면 뗀다.
-		if szPending != "" {
-			// 붙는 방향(세로 한 줄·가로 한 줄)이 바뀌면 칸 하나 크기로 줄인다(D184, 모니터 창만): 좌우면 폭을, 상하면 높이를.
-			if pAux.cfg.bSlotShrink && (bVertical(szPending) != bVertical(szDock) || szDock == "") {
-				pAux.shrinkToSlot(pWin, szDock, szPending)
-			}
-			pAux.dockTo(pWin, szPending, true)
-		} else {
-			if szDock != "" && pAux.cfg.bSlotShrink {
-				pAux.restoreFloatSize(pWin) // 붙어 있다가 떨어졌다 — 붙기 전 크기로
-			}
-			pAux.setDock("")
-		}
+	mon, bOk := visibleRect(pWin)
+	if !bOk {
 		return
 	}
-	if szDock != "" && (mon.W != last.W || mon.H != last.H) && absInt(mon.X-last.X) <= G_ciDockSnap+last.W && absInt(mon.Y-last.Y) <= G_ciDockSnap+last.H {
+	if bMoving {
+		// 끄는 도중 자석(WM_MOVING)이 정한 쪽대로
+		pAux.applyDrop(pWin, szDock, szPending)
+		return
+	}
+	if szDock != "" && resizedInPlace(mon, last) {
 		pAux.dockTo(pWin, szDock, true) // 붙은 채로 크기만 바꿨다
 		return
 	}
@@ -290,6 +293,28 @@ func (pAux *auxWindow) onDragEnd(pWin *application.WebviewWindow) {
 		return
 	}
 	pAux.dockTo(pWin, szSide, true)
+}
+
+// applyDrop 은 놓을 때 정해진 쪽(szPending, ""=뗌)대로 한다: 붙었으면 그쪽에 맞추고, 아니면 뗀다. szDock 은 놓기 전 붙어 있던 쪽.
+// mtxDock 을 잡고 부른다.
+func (pAux *auxWindow) applyDrop(pWin *application.WebviewWindow, szDock string, szPending string) {
+	if szPending == "" {
+		if szDock != "" && pAux.cfg.bSlotShrink {
+			pAux.restoreFloatSize(pWin) // 붙어 있다가 떨어졌다 — 붙기 전 크기로
+		}
+		pAux.setDock("")
+		return
+	}
+	// 붙는 방향(세로 한 줄·가로 한 줄)이 바뀌면 칸 하나 크기로 줄인다(D184, 모니터 창만): 좌우면 폭을, 상하면 높이를.
+	if pAux.cfg.bSlotShrink && (bVertical(szPending) != bVertical(szDock) || szDock == "") {
+		pAux.shrinkToSlot(pWin, szDock, szPending)
+	}
+	pAux.dockTo(pWin, szPending, true)
+}
+
+// resizedInPlace 는 붙어 있던 자리(last)에서 크기만 바꿨는지다(자리를 크게 벗어나지 않음).
+func resizedInPlace(mon rect, last rect) bool {
+	return (mon.W != last.W || mon.H != last.H) && absInt(mon.X-last.X) <= G_ciDockSnap+last.W && absInt(mon.Y-last.Y) <= G_ciDockSnap+last.H
 }
 
 // bVertical 은 그쪽에 붙으면 칸이 세로 한 줄로 서는지다(좌우). 떠 있으면 false.
@@ -365,6 +390,8 @@ func (pAux *auxWindow) dockTo(pWin *application.WebviewWindow, szSide string, bM
 
 // followMain 은 본창을 옮기거나 크기를 바꿨을 때, 붙어 있으면 따라가게 한다.
 func (pAux *auxWindow) followMain() {
+	pAux.mtxDock.Lock()
+	defer pAux.mtxDock.Unlock()
 	pWin := pAux.current()
 	if pWin == nil || pAux.DockSide() == "" {
 		return

@@ -59,15 +59,18 @@ func newMonitorWindow(pHost *lifecycleWindow, fnSiblings func() []*auxWindow) *m
 // confirmStop 은 "모니터링 N개를 모두 멈추고 창을 닫을까요?" 를 묻는다. 닫기면 true.
 func (pMon *monitorWindow) confirmStop(pWin *application.WebviewWindow, iCount int) bool {
 	szClose, szCancel := i18n.T("be.mon.closeOk"), i18n.T("common.cancel")
-	szChoice := ""
 	dlg := pMon.pHost.pApp.Dialog.Question().
 		SetTitle(i18n.T("be.mon.windowTitle")).
 		SetMessage(i18n.T("be.mon.closeAsk", "count", strconv.Itoa(iCount))).
 		AttachToWindow(pWin)
-	dlg.AddButton(szClose).OnClick(func() { szChoice = szClose })
-	dlg.AddButton(szCancel).OnClick(func() { szChoice = szCancel }).SetAsDefault().SetAsCancel()
-	dlg.Show()
-	return szChoice == szClose
+	// 묻는 동안 창이 확인 없이 닫히면(본창의 닫기 버튼·신호 감시) 기다림을 끝낸다 — 그 닫기가 처리한다.
+	fnGone := func() bool {
+		pMon.mtxData.Lock()
+		bQuiet := pMon.bQuietEnd
+		pMon.mtxData.Unlock()
+		return bQuiet || pMon.current() != pWin
+	}
+	return askOkCancel(dlg, szClose, szCancel, fnGone) == szClose
 }
 
 // OpenMonitorWindow 는 모니터 창이 없으면 만들고, 있으면 보이고 앞으로 가져온다.

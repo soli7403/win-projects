@@ -379,6 +379,8 @@ button { font: inherit; color: inherit; }
 /* 세션별로 살려 두는 터미널 DOM(칸이 다시 그려질 때 떼었다 붙인다). */
 .term-keep { flex: 1; min-width: 0; min-height: 0; height: 100%; }
 .term-host .xterm { height: 100%; }
+/* xterm 기본 CSS 는 viewport 를 검정(#000)으로 칠해, 칸 높이가 줄 높이로 나눠떨어지지 않으면 아래에 검은 띠가 보인다 — 테마 배경으로. */
+.term-host .xterm .xterm-viewport { background-color: var(--term-bg, #000); }
 .pane-watermark {
   position: absolute; right: 18px; bottom: 10px; font-size: 28px; font-weight: 800; opacity: 0.06;
   pointer-events: none; color: #fff;

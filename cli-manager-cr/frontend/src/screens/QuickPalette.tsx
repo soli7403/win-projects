@@ -12,6 +12,7 @@ import { sidebarSubtitle } from '../lib/tree';
 import { getBackend, errorMessage } from '../ipc/backend';
 import { toggleRecording, useMacros } from '../state/macros';
 import { t } from '../i18n';
+import { IS_MAC, macKeyText } from '../lib/keys';
 
 type Row =
   | { kind: 'direct'; key: string; label: string; sub: string; target: { protocol: 'ssh' | 'telnet'; host: string; port: number; username?: string } }
@@ -135,7 +136,7 @@ export function QuickPalette() {
       e.preventDefault();
       const r = rows[sel];
       if (!r) return;
-      const mod = e.ctrlKey ? 'right' : e.shiftKey ? 'down' : 'tab';
+      const mod = e.ctrlKey || (IS_MAC && e.metaKey) ? 'right' : e.shiftKey ? 'down' : 'tab';
       runRow(r, mod);
     }
   };
@@ -168,7 +169,7 @@ export function QuickPalette() {
               onMouseEnter={() => setSel(i)}
               onMouseDown={(e) => {
                 e.preventDefault();
-                const mod = e.ctrlKey ? 'right' : e.shiftKey ? 'down' : 'tab';
+                const mod = e.ctrlKey || (IS_MAC && e.metaKey) ? 'right' : e.shiftKey ? 'down' : 'tab';
                 runRow(r, mod);
               }}
             >
@@ -182,8 +183,8 @@ export function QuickPalette() {
         </div>
         <div className="quick-foot faint small">
           <span className="kbd">Enter</span> {quick.targetPane ? t('quick.openHere') : t('quick.newTab')} &nbsp;
-          <span className="kbd">Ctrl+Enter</span> {t('quick.splitRight')} &nbsp;
-          <span className="kbd">Shift+Enter</span> {t('quick.splitDown')} &nbsp;
+          <span className="kbd">{macKeyText('Ctrl+Enter')}</span> {t('quick.splitRight')} &nbsp;
+          <span className="kbd">{macKeyText('Shift+Enter')}</span> {t('quick.splitDown')} &nbsp;
           <span className="kbd">&gt;</span> {t('quick.commands')}
         </div>
       </div>

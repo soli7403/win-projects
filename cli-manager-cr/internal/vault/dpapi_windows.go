@@ -11,6 +11,12 @@ import (
 // G_bOsUnlockSupported 는 이 플랫폼에서 OS 잠금 해제(DPAPI)를 쓸 수 있는지 나타낸다.
 const G_bOsUnlockSupported = true
 
+// G_cszOsUnlockKind 는 OS 잠금 해제 방식 이름이다 (data/vault.md §7).
+const G_cszOsUnlockKind = "windows"
+
+// osWrappedOf 는 이 OS 의 감싼 볼트 키 필드(osWrappedWin)를 가리킨다.
+func osWrappedOf(pfile *vaultFile) *string { return &pfile.M_szOsWrappedWin }
+
 // dpapiProtect 는 bPlain 을 현재 Windows 사용자 계정의 DPAPI 로 보호한다.
 func dpapiProtect(bPlain []byte) ([]byte, error) {
 	blobIn := windows.DataBlob{Size: uint32(len(bPlain))}

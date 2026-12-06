@@ -2,8 +2,7 @@
 // 근거: spec/behavior/shortcuts.md §2·§5.
 import { describe, expect, it } from 'vitest';
 import {
-  SHORTCUT_COMMANDS, assignShortcut, buildKeyMap, comboOf, comboProblem, comboText, effectiveKeys, shortcutFor, type KeyLike,
-} from './keys';
+  SHORTCUT_COMMANDS, assignShortcut, buildKeyMap, comboOf, comboProblem, comboText, effectiveKeys, macKeyText, shortcutFor, type KeyLike, isDeleteKey, deleteKeyText } from './keys';
 
 function key(init: Partial<KeyLike>): KeyLike {
   return { code: '', key: '', ctrlKey: false, shiftKey: false, altKey: false, ...init };
@@ -176,5 +175,64 @@ describe('전체 끄기 (shortcuts.md §5)', () => {
       expect(shortcutFor(e), c.id).not.toBeNull();
       expect(shortcutFor(e, off), c.id).toBeNull();
     }
+  });
+});
+
+describe('맥 ⌘ 키 (D204)', () => {
+  it('⌘ 는 Ctrl 자리, 진짜 Ctrl 은 셸로(빈 글자), Ctrl+Tab 만 예외', () => {
+    expect(comboOf(key({ code: 'KeyT', metaKey: true, shiftKey: true }), true)).toBe('Ctrl+Shift+KeyT');
+    expect(comboOf(key({ code: 'KeyK', metaKey: true }), true)).toBe('Ctrl+KeyK');
+    expect(comboOf(key({ code: 'KeyC', ctrlKey: true }), true)).toBe('');
+    expect(comboOf(key({ code: 'KeyK', ctrlKey: true, metaKey: true }), true)).toBe('');
+    expect(comboOf(key({ code: 'Tab', ctrlKey: true }), true)).toBe('Ctrl+Tab');
+    expect(comboOf(key({ code: 'ArrowUp', altKey: true }), true)).toBe('Alt+ArrowUp');
+    expect(comboOf(key({ code: 'KeyT', metaKey: true, shiftKey: true }), false)).toBe('');
+  });
+  it('맥 표기는 ⌥⇧⌘ 기호', () => {
+    expect(comboText('Ctrl+Shift+KeyT', true)).toBe('⇧⌘T');
+    expect(comboText('Ctrl+Alt+KeyT', true)).toBe('⌥⌘T');
+    expect(comboText('Ctrl+Tab', true)).toBe('⌃Tab');
+    expect(comboText('Ctrl+Shift+Tab', true)).toBe('⌃⇧Tab');
+    expect(comboText('F11', true)).toBe('F11');
+    expect(comboText('Ctrl+Shift+KeyT', false)).toBe('Ctrl+Shift+T');
+  });
+  it('맥에서 ⌘⇧T 가 새 탭 명령을 찾는다', () => {
+    const map = buildKeyMap(true);
+    expect(map.get(comboOf(key({ code: 'KeyT', metaKey: true, shiftKey: true }), true))?.id).toBe('newTab');
+  });
+});
+
+describe('글 속 단축키의 맥 표기 (D204)', () => {
+  it('단축키 조합을 맥 기호로(Ctrl → ⌘, Alt → ⌥, Shift → ⇧), 복사·붙여넣기는 ⌘C·⌘V', () => {
+    expect(macKeyText('찾기 (Ctrl+Shift+F)', true)).toBe('찾기 (⇧⌘F)');
+    expect(macKeyText('이 PC의 셸 · Ctrl+Alt+T', true)).toBe('이 PC의 셸 · ⌥⌘T');
+    expect(macKeyText('복원 (Ctrl+Shift+Enter)', true)).toBe('복원 (⇧⌘Enter)');
+    expect(macKeyText('Alt+방향키', true)).toBe('⌥방향키');
+    expect(macKeyText('Ctrl+Tab / Ctrl+1~9', true)).toBe('⌃Tab / ⌘1~9');
+    expect(macKeyText('Alt+방향키', false)).toBe('Alt+방향키');
+    expect(macKeyText('Shift+Enter 로 줄바꿈 (Alt+Enter 와 같은 값)', true)).toBe('⇧Enter 로 줄바꿈 (⌥Enter 와 같은 값)');
+    expect(macKeyText('Ctrl+Shift+C / 선택', true)).toBe('⌘C / 선택');
+    expect(macKeyText('이미지 붙여넣기 Ctrl+V', true)).toBe('이미지 붙여넣기 ⌘V');
+    expect(macKeyText('Ctrl+Alt+V', true)).toBe('⌥⌘V');
+    expect(macKeyText('Ctrl+Tab / Ctrl+1~9', true)).toBe('⌃Tab / ⌘1~9');
+    expect(macKeyText('Shift+Enter 줄바꿈', true)).toBe('⇧Enter 줄바꿈');
+    expect(macKeyText('찾기 (Ctrl+Shift+F)', false)).toBe('찾기 (Ctrl+Shift+F)');
+  });
+});
+
+describe('isDeleteKey', () => {
+  const k = (key: string, metaKey = false) => ({ key, metaKey, ctrlKey: false, altKey: false });
+  it('Delete 는 어디서나', () => {
+    expect(isDeleteKey(k('Delete'), false)).toBe(true);
+    expect(isDeleteKey(k('Delete'), true)).toBe(true);
+  });
+  it('맥은 ⌘⌫ 도, 그냥 ⌫ 는 아님', () => {
+    expect(isDeleteKey(k('Backspace', true), true)).toBe(true);
+    expect(isDeleteKey(k('Backspace'), true)).toBe(false);
+    expect(isDeleteKey(k('Backspace', true), false)).toBe(false);
+  });
+  it('표기', () => {
+    expect(deleteKeyText(true)).toBe('⌘⌫');
+    expect(deleteKeyText(false)).toBe('Delete');
   });
 });

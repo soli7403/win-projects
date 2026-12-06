@@ -6,6 +6,7 @@ import (
 	"flag"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"testing"
 	"time"
@@ -126,6 +127,29 @@ func (e contractErr) Error() string { return string(e) }
 
 const errContractClosed = contractErr("closed")
 
+// vaultStatusAsWindows 는 vault.status 의 OS 잠금 해제 두 필드를 Windows 응답 모양으로 맞춘다.
+// 고정 파일은 Windows 기준이고, 맥(키체인, kind=macos)·리눅스(지원 안 함)는 이 두 값만 다르다 (D205).
+func vaultStatusAsWindows(t *testing.T, szRaw string) string {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		return szRaw
+	}
+	var mStatus map[string]any
+	if errJson := json.Unmarshal([]byte(szRaw), &mStatus); errJson != nil {
+		t.Fatalf("vault.status: JSON 해석 실패: %v", errJson)
+	}
+	if runtime.GOOS == "darwin" && mStatus["osUnlockKind"] != "macos" {
+		t.Fatalf("맥의 osUnlockKind = %v, macos 여야 합니다", mStatus["osUnlockKind"])
+	}
+	mStatus["osUnlockAvailable"] = true
+	mStatus["osUnlockKind"] = "windows"
+	bOut, errMarshal := json.Marshal(mStatus)
+	if errMarshal != nil {
+		t.Fatal(errMarshal)
+	}
+	return string(bOut)
+}
+
 // TestContractChannels 는 외부 의존이 없는 채널의 응답 모양을 고정 파일과 비교한다.
 func TestContractChannels(t *testing.T) {
 	pService, errNew := NewService(t.TempDir(), nil)
@@ -140,14 +164,14 @@ func TestContractChannels(t *testing.T) {
 	contractCheck(t, "store.get", contractInvoke(t, pService, "store.get", "[]"))
 	contractCheck(t, "store.patch", contractInvoke(t, pService, "store.patch", `[{"snippets":null}]`))
 	contractCheck(t, "store.get.afterNullPatch", contractInvoke(t, pService, "store.get", "[]"))
-	contractCheck(t, "vault.status", contractInvoke(t, pService, "vault.status", "[]"))
+	contractCheck(t, "vault.status", vaultStatusAsWindows(t, contractInvoke(t, pService, "vault.status", "[]")))
 	contractCheck(t, "vault.setup", contractInvoke(t, pService, "vault.setup", `["correct-horse-1"]`))
 	contractCheck(t, "cred.save", contractInvoke(t, pService, "cred.save", `[{"name":"bastion","kind":"password","username":"ops","password":"pw"}]`))
 	contractCheck(t, "cred.list", contractInvoke(t, pService, "cred.list", "[]"))
 	szSecret := contractInvoke(t, pService, "cred.get", `["`+firstCredId(t, pService)+`"]`)
 	contractCheck(t, "cred.get", szSecret)
 	contractInvoke(t, pService, "vault.lock", "[]")
-	contractCheck(t, "vault.status.locked", contractInvoke(t, pService, "vault.status", "[]"))
+	contractCheck(t, "vault.status.locked", vaultStatusAsWindows(t, contractInvoke(t, pService, "vault.status", "[]")))
 	contractCheck(t, "vault.unlock", contractInvoke(t, pService, "vault.unlock", `["correct-horse-1"]`))
 	contractCheck(t, "sync.status", contractInvoke(t, pService, "sync.status", "[]"))
 	contractCheck(t, "update.status", contractInvoke(t, pService, "update.status", "[]"))

@@ -3,6 +3,7 @@
 // 기준 파일은 locales/ko.json — 키 목록이 여기서 정해지고(MsgId 타입), 다른 언어 파일은 같은 키를 가진다.
 // 화면 코드는 t('hostEditor.title') · t('session.connecting', { name }) 처럼 키로 부른다. 자리표시자는 {이름}.
 import { create } from 'zustand';
+import { IS_MAC, macKeyText } from '../lib/keys';
 import ko from '../../../locales/ko.json';
 
 /** 지원 언어. 순서는 언어 선택 목록 순서. id 는 locales/<id>.json 파일 이름. */
@@ -87,9 +88,23 @@ function fill(text: string, vars?: Vars): string {
 /** 키를 지금 언어 문구로 바꾼다. 그 언어에 없으면 영어 → 한국어 → 키 순서로 대신한다. */
 export function t(id: MsgId, vars?: Vars): string {
   const lang = useLang.getState().lang;
-  const text = LOCALES[lang]?.[id] ?? LOCALES.en?.[id] ?? LOCALES.ko?.[id] ?? id;
-  return fill(text, vars);
+  // 맥에서는 `<키>@mac` 문구가 있으면 그것을 쓴다 — Windows 전용 내용(PuTTY·레지스트리 등)을 맥에 맞춘 문구 (D209).
+  const macId = `${id}@mac`;
+  const pick = (dict: Dict | undefined) => (IS_MAC ? dict?.[macId] : undefined) ?? dict?.[id];
+  const text = pick(LOCALES[lang]) ?? pick(LOCALES.en) ?? pick(LOCALES.ko) ?? id;
+  const filled = fill(text, vars);
+  return MAC_KEY_TEXT_IDS.has(id) ? macKeyText(filled) : filled;
 }
+
+/**
+ * 맥에서 단축키 표기를 ⌘ 기호로 바꿔 보이는 문구 키(D204). 문구 파일은 Windows 표기 그대로 두고 그릴 때만 바꾼다.
+ * 셸로 가는 진짜 Ctrl(ZMODEM·XMODEM 의 "Ctrl+C 취소" 등)이 든 문구는 넣지 않는다.
+ */
+const MAC_KEY_TEXT_IDS: ReadonlySet<string> = new Set([
+  'sc.copyKeys', 'files.intro', 'input.shiftEnterDesc', 'tab.closeTitle', 'tab.newTitle',
+  'pane.imageLocalTitle', 'pane.imageServerTitle', 'pane.findTitle', 'pane.splitDownTitle', 'pane.restoreTitle',
+  'pane.maximizeTitle', 'quick.localSub', 'shell.serversTitle', 'shell.imageHint',
+]);
 
 /** 앱이 자동으로 붙여 저장하는 이름(탭·세션 제목)의 문구 키. 저장된 글자는 만들 때의 언어로 남는다. */
 const AUTO_NAMES: MsgId[] = ['host.localTerminal'];

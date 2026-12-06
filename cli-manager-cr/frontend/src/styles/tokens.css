@@ -27,7 +27,7 @@
   --icon-serial: #a99cc6;
   --icon-local: #8bb59e;
   --font: Pretendard, 'Segoe UI Variable', 'Segoe UI', 'Malgun Gothic', system-ui, sans-serif;
-  --mono: 'Cascadia Mono', Consolas, monospace;
+  --mono: 'Cascadia Mono', Consolas, ui-monospace, 'SF Mono', Menlo, monospace; /* 맥: Courier 대신 SF Mono·Menlo (D209) */
 }
 
 :root[data-theme='light'] {

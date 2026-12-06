@@ -7,6 +7,7 @@ import { useUi, type MenuItem } from '../state/ui';
 import type { Entry } from './sftpOps';
 import * as ops from './sftpOps';
 import { t } from '../i18n';
+import { deleteKeyText, isDeleteKey } from '../lib/keys';
 
 export interface ListProps {
   sid: string;
@@ -110,7 +111,7 @@ export function SftpList(p: ListProps) {
       {
         label: t('common.delete'),
         danger: true,
-        shortcut: 'Delete',
+        shortcut: deleteKeyText(),
         onSelect: () => void ops.deleteEntries(p.sid, targets, p.local).then((ok) => ok && p.onRefresh()),
       },
     ];
@@ -129,7 +130,7 @@ export function SftpList(p: ListProps) {
 
   const onKey = (ev: KeyboardEvent<HTMLDivElement>) => {
     const selectedEntries = p.entries.filter((x) => p.selected.has(x.path));
-    if (ev.key === 'Delete') {
+    if (isDeleteKey(ev)) {
       if (selectedEntries.length) {
         ev.preventDefault();
         void ops.deleteEntries(p.sid, selectedEntries, p.local).then((ok) => ok && p.onRefresh());

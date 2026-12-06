@@ -7,7 +7,15 @@ import (
 	"unsafe"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
 )
+
+// watchDragEnd 는 보조 창을 끌거나 크기를 바꾼 뒤 놓았을 때(WM_EXITSIZEMOVE) onDragEnd 를 부르게 한다.
+// 끄는 도중의 자석은 dockInterceptor(WM_MOVING) 가 한다.
+func watchDragEnd(pAux *auxWindow, pWin *application.WebviewWindow) {
+	pWin.OnWindowEvent(events.Windows.WindowEndMove, func(*application.WindowEvent) { pAux.onDragEnd(pWin) })
+	pWin.OnWindowEvent(events.Windows.WindowEndResize, func(*application.WindowEvent) { pAux.onDragEnd(pWin) })
+}
 
 // Windows 10/11 창에는 보이지 않는 크기 조절 테두리(좌·우·아래 약 7px)가 있어 GetWindowRect 로 맞대면 틈이 생긴다.
 // DWM 의 "확장 프레임 경계"(보이는 테두리)로 재고, 그 차이만큼 더해 SetWindowPos 한다. 단위는 실제 화면 픽셀.

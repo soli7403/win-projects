@@ -181,7 +181,7 @@ export function Lock({ overlay = false }: LockProps) {
               </button>
               {vault?.osUnlockEnabled && (
                 <button className="btn" type="button" onClick={unlockOs} disabled={busy}>
-                  <ShieldCheck size={15} />{t('lock.osUnlock')}
+                  <ShieldCheck size={15} />{t(vault.osUnlockKind === 'macos' ? 'lock.osUnlockMac' : 'lock.osUnlock')}
                 </button>
               )}
             </div>

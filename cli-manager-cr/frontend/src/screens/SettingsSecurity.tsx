@@ -28,8 +28,8 @@ export function SettingsSecurity() {
       {vault?.osUnlockAvailable && (
         <Group>
           <ToggleRow
-            title={t('sec.osUnlock')}
-            desc={t('sec.osUnlockDesc')}
+            title={t(vault.osUnlockKind === 'macos' ? 'sec.osUnlockMac' : 'sec.osUnlock')}
+            desc={t(vault.osUnlockKind === 'macos' ? 'sec.osUnlockDescMac' : 'sec.osUnlockDesc')}
             checked={!!vault.osUnlockEnabled}
             onChange={async (on) => {
               try {

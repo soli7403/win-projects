@@ -1,6 +1,7 @@
 package vault
 
 import (
+	"bytes"
 	"encoding/base64"
 )
 
@@ -94,32 +95,46 @@ func (pv *Vault) Unlock(szPassword string) bool {
 	return true
 }
 
-// UnlockOs 는 Windows 계정(DPAPI)으로 볼트를 연다 (data/vault.md §7).
+// UnlockOs 는 OS 계정(Windows DPAPI · macOS 키체인)으로 볼트를 연다 (data/vault.md §7).
 // 항목이 있으면 첫 항목을 복호화해 키를 검증한다.
 func (pv *Vault) UnlockOs() bool {
 	pv.mtxData.Lock()
-	if pv.pfile == nil || pv.pfile.M_szOsWrappedWin == "" {
+	if pv.pfile == nil || *osWrappedOf(pv.pfile) == "" {
 		pv.mtxData.Unlock()
 		return false
 	}
-	bWrapped, errB64 := decodeB64(pv.pfile.M_szOsWrappedWin)
+	szWrapped := *osWrappedOf(pv.pfile)
+	pv.mtxData.Unlock()
+	bWrapped, errB64 := decodeB64(szWrapped)
 	if errB64 != nil {
-		pv.mtxData.Unlock()
 		return false
 	}
+	// OS 보호를 푸는 동안에는 락을 쥐지 않는다 — macOS 키체인은 "접근 허용" 창에 사용자가 답할 때까지 막힐 수 있다 (D205).
 	bKey, errUnprotect := dpapiUnprotect(bWrapped)
 	if errUnprotect != nil || len(bKey) != g_ciKeyLen {
+		wipe(bKey)
+		return false
+	}
+	pv.mtxData.Lock()
+	// 그 사이 볼트 파일이 바뀌었으면(백업 가져오기·OS 잠금 해제 끄기 등) 이번 해제는 버린다.
+	if pv.pfile == nil || *osWrappedOf(pv.pfile) != szWrapped {
 		pv.mtxData.Unlock()
+		wipe(bKey)
 		return false
 	}
 	if len(pv.pfile.M_slItems) > 0 {
 		if _, errOpen := openItem(bKey, pv.pfile.M_slItems[0]); errOpen != nil {
 			pv.mtxData.Unlock()
+			wipe(bKey)
 			return false
 		}
 	}
 	bWasOpen := pv.bKey != nil
-	pv.bKey = bKey
+	if bWasOpen {
+		wipe(bKey) // 이미 열려 있으면 같은 키다 — 지금 쓰는 키를 그대로 둔다
+	} else {
+		pv.bKey = bKey
+	}
 	pv.mtxData.Unlock()
 	if !bWasOpen {
 		pv.notifyLock(true)
@@ -211,22 +226,37 @@ func (pv *Vault) ChangePassword(szCurrent string, szNew string) (bool, error) {
 // SetOsUnlock 은 OS 잠금 해제를 켜거나 끈다. 켤 때는 볼트가 열려 있어야 한다.
 func (pv *Vault) SetOsUnlock(bOn bool) error {
 	pv.mtxData.Lock()
+	if pv.pfile == nil {
+		pv.mtxData.Unlock()
+		return ErrNoVault
+	}
+	if !bOn {
+		defer pv.mtxData.Unlock()
+		*osWrappedOf(pv.pfile) = ""
+		return pv.saveLocked()
+	}
+	if pv.bKey == nil {
+		pv.mtxData.Unlock()
+		return ErrLocked
+	}
+	bKeyCopy := append([]byte(nil), pv.bKey...)
+	pv.mtxData.Unlock()
+	defer wipe(bKeyCopy)
+	// OS 보호(DPAPI·키체인)는 락 밖에서 한다 — 키체인은 사용자 응답을 기다릴 수 있다 (D205).
+	bWrapped, errProtect := dpapiProtect(bKeyCopy)
+	if errProtect != nil {
+		return errProtect
+	}
+	pv.mtxData.Lock()
 	defer pv.mtxData.Unlock()
 	if pv.pfile == nil {
 		return ErrNoVault
 	}
-	if !bOn {
-		pv.pfile.M_szOsWrappedWin = ""
-		return pv.saveLocked()
-	}
-	if pv.bKey == nil {
+	// 그 사이 잠기거나 다른 볼트로 바뀌었으면 감싼 값이 맞지 않으므로 저장하지 않는다.
+	if pv.bKey == nil || !bytes.Equal(pv.bKey, bKeyCopy) {
 		return ErrLocked
 	}
-	bWrapped, errProtect := dpapiProtect(pv.bKey)
-	if errProtect != nil {
-		return errProtect
-	}
-	pv.pfile.M_szOsWrappedWin = base64.StdEncoding.EncodeToString(bWrapped)
+	*osWrappedOf(pv.pfile) = base64.StdEncoding.EncodeToString(bWrapped)
 	return pv.saveLocked()
 }
 

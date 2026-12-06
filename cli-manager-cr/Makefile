@@ -5,6 +5,11 @@
 app:
 	powershell -NoProfile -ExecutionPolicy Bypass -File tools/build.ps1
 
+# app-mac: 맥 앱 묶음 build/bin/DariTerm.app (화면 빌드 → go build(cgo) → Info.plist·아이콘 → 임시 서명, D200). 개발 빌드는 tools/build-macos.sh --dev
+.PHONY: app-mac
+app-mac:
+	bash tools/build-macos.sh
+
 build:
 	go build ./...
 

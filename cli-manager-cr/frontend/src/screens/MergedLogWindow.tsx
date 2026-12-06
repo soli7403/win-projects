@@ -1,6 +1,7 @@
 // 통합 로그 창 (별도 Wails v3 창, `?view=mergedlog`). 근거: spec/ui/merged-log.md (D188).
 // 위에서 아래로: 세션 목록 줄(알약: 색 점·이름·[끊김]·✕, 누르면 강조, 우클릭 숨기기) → 도구 줄(필터·일시 정지·비우기·저장·파일로 계속 쓰기)
 // → 숨긴 세션 안내 → 줄 목록(가상 스크롤, 초당 최대 10번 갱신, 맨 아래 따라가기).
+import { termFontFamily } from '../lib/fonts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown, Lock, Pause, Play, ScrollText, X } from 'lucide-react';
 import { initBackend, getBackend, errorMessage } from '../ipc/backend';
@@ -117,7 +118,7 @@ export function MergedLogView() {
       if (!store) return;
       st.setMax(clampMaxLines(store.settings.mergedLogMaxLines));
       setRules(compileRules(store.settings.highlightRules as HighlightRule[] | undefined));
-      setFont(store.settings.fontFamily || undefined);
+      setFont(termFontFamily(store.settings.fontFamily || undefined));
     };
     const offs = [
       b.on('mlog.state', (s: MergedLogState) => applyState(s)),
