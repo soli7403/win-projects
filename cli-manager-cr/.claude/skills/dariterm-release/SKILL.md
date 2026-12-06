@@ -70,7 +70,7 @@ Select-String ..\msix-layout\AppxManifest.xml -Pattern 'Version="x.y.z.0"'      
 | `docs/store/README.md` §5 | 제출 이력 한 줄(날짜·버전·패키지·SHA256·결과 "패키지만 만듦, 제출 차례") |
 | `docs/decisions.md` | 결정 한 줄(버전 이유, 패키지 해시, 같은 번호 재빌드면 그 까닭) |
 | `CLAUDE.md` (프로젝트) | 문서 인덱스의 `docs/releases/` 줄을 최신 버전으로 |
-| 설명서·매뉴얼 | 기능이 바뀌었으면 `docs/manual/user-guide.{ko,en}.md`, `docs/scenarios{,.en}.md` 를 고치고 `tools/manual/build.mjs` 의 기준 버전·영역 수를 맞춘 뒤 `node tools/manual/build.mjs ko` / `en` 으로 HTML·PDF 다시 만들기 |
+| 설명서·매뉴얼 | 기능이 바뀌었으면 `docs/manual/user-guide.{ko,en}.md`, `docs/scenarios{,.en}.md` 를 고치고 `tools/manual/build.mjs` 의 기준 버전·영역 수를 맞춘 뒤 `node tools/manual/build.mjs ko` / `en` 으로 HTML·PDF 다시 만들기. 맥 판도 내면 맥에서 `npm run manual:figures -- --mac`·`npm run help:capture -- --mac` 로 맥 그림, `node tools/manual/build.mjs ko --mac` / `en --mac` 로 `DariTerm-user-manual-macos.*` (D210·D212) |
 | 화면 | 화면이 바뀌었으면 다시 찍는다. 스토어: vite 개발 서버(`cd frontend && npx vite --port 5179`)를 띄우고 `node tools/store/screenshots.mjs http://localhost:5179/ docs/store/screenshots/<en|ko> <en|ko>` (9장, 08·09 는 가짜 백엔드의 촬영용 손잡이를 쓴다 — `fakeBackend.ts` 를 고쳤으면 **vite 를 다시 띄운다**, 안 그러면 보조 창이 빈 화면). 도움말: `npm run help:capture`. 매뉴얼 그림 9·10 은 스토어 08·09 를 복사 |
 | 도움말 | 새 기능은 `locales/help/{ko,en}.md` 주제(id 는 두 언어 같게). 주제 수를 세는 시험(`HelpDialog.test.tsx`)도 맞춘다 |
 
@@ -102,6 +102,8 @@ curl -sL -o <임시>/i.exe https://github.com/soli7403/dariterm-releases/release
 ```
 
 7. 배포 안내 §3 의 릴리스 항목을 `[x]` 로 하고 주소·확인 결과를 적어 커밋·push.
+
+**맥 판**(D207): 맥 PC 에서 `bash tools/build-macos.sh` → `ditto -c -k --sequesterRsrc --keepParent build/bin/DariTerm.app build/dist/DariTerm-x.y.z-macos-arm64.zip` → 풀어서 `codesign --verify --deep --strict`. 맥 PC 에는 `gh` 가 로그인돼 있어 `gh release create vx.y.z --draft …` / `gh release upload` / `gh release edit vx.y.z --draft=false --latest` 로 올릴 수 있다. **Windows 설치 파일 없이 최신으로 게시하지 않는다**(설치 파일판 Windows 사용자가 Windows 파일 없는 업데이트 안내를 받는다) — 먼저 초안에 두고 함께 게시. 설명에 맥 설치 방법(응용 프로그램 폴더로 옮기기, 공증 전이라 "그래도 열기" 또는 `xattr -dr com.apple.quarantine`)을 넣는다.
 
 ### 6. Microsoft Store 제출 (사용자가 직접)
 

@@ -18,11 +18,56 @@
   - 2026-12-05: 사용법 영상 2회 촬영 준비 중 발견(D195 작업). 영상에서는 위험 명령 확인을 직접 입력으로 보이고, 명령 모음 예시는 변수 든 로그 명령으로 바꿈
 
 
+### KI-025: 맥 로컬 터미널 — 셸이 끝나도 터미널을 쥔 백그라운드 자손이 남으면 탭이 "종료"로 늦게 바뀜
+- **Status**: active
+- **Severity**: low (맥에서만)
+- **Module**: backend (internal/transport/local_darwin.go)
+- **Trigger areas**: 맥 로컬 터미널, `nohup … &`·SIGHUP 을 무시하는 백그라운드 작업
+- **증상**: 로컬 셸에서 `exit` 해도, 그 셸이 띄운 백그라운드 프로그램이 SIGHUP 을 무시하고 터미널(표준 입력)을 계속 쥐고 있으면 탭이 "셸이 종료되었습니다"로 바뀌지 않는다. 탭을 닫으면 정리된다(고루틴·장치 누수는 없음).
+- **원인**: 종료를 가상 터미널 주 장치의 EOF/EIO 로만 알아챈다. 짝 장치를 쥔 프로세스가 남으면 EOF 가 오지 않는다.
+- **제안**: 셸이 끝난 뒤 일정 시간(예: 2초) 출력이 없으면 주 장치를 닫는다 — 그 프로그램의 남은 출력을 잃을 수 있어 보류(D203).
+- **History**:
+  - 2026-12-05: 맥 지원 결함 검토(code-defect-reviewer)에서 발견, 출력 손실을 피하려고 그대로 둠
+
 ## ⏸️ DISMISSED
 
 (없음)
 
 ## ✔️ RESOLVED
+
+### KI-027: 맥에서 Finder 로 띄운 앱이 Homebrew 명령(aws·cloudflared 등)을 찾지 못함
+- **Status**: resolved
+- **Severity**: medium (맥에서만)
+- **Module**: main (main_path_darwin.go)
+- **Trigger areas**: 맥, AWS 가져오기(`aws` 실행), 프록시 명령(`/bin/sh -c`), 그 밖에 앱이 실행하는 외부 명령
+- **증상**: 터미널에서는 되는 `aws`·`cloudflared` 가 앱에서는 "찾을 수 없음"으로 실패한다(터미널에서 띄운 앱은 된다).
+- **원인**: Finder·Dock 으로 띄운 맥 앱은 launchd 의 짧은 PATH(`/usr/bin:/bin:/usr/sbin:/sbin`)를 받는다. Homebrew(`/opt/homebrew/bin`)·`/usr/local/bin` 이 빠져 있다. 로컬 터미널은 로그인 셸이라 영향이 없었다(D203).
+- **수정**: D211 — 시작할 때 `/etc/paths`·`/etc/paths.d/*`·Homebrew 폴더 가운데 있는 폴더를 PATH 뒤에 덧붙인다.
+- **History**:
+  - 2026-12-06: 맥 화면 점검 중 도움말을 쓰며 발견(가져오기 `exec.CommandContext(ctx, "aws", …)`) → 수정(D211)
+
+### KI-026: 맥에서 모니터링·통합 로그 창이 본창에 자석처럼 붙지 않음
+- **Status**: resolved
+- **Severity**: medium (맥에서만)
+- **Module**: main (main_auxwin.go, main_dock_*.go)
+- **Trigger areas**: 맥, 보조 창(모니터링·통합 로그) 끌기·크기 조절
+- **증상**: 보조 창을 본창 가장자리에 놓아도 붙지 않고, 본창을 옮겨도 따라오지 않는다.
+- **원인**: 놓았을 때 붙일지 정하는 `onDragEnd` 가 Windows 전용 이벤트(`events.Windows.WindowEndMove`/`WindowEndResize`)에만 연결돼 맥에서는 불리지 않았다. 끄는 도중 자석(WM_MOVING)도 Windows 전용. 또 Wails 맥 `SetBounds` 는 높이가 바뀌면 창 위쪽이 밀려 좌우에 붙일 때 자리가 어긋난다.
+- **수정**: D208 — 움직임이 멈추고 마우스를 놓으면 붙이기, 맥 창 위치는 `setFrame` 한 번으로.
+- **History**:
+  - 2026-12-06: 사용자 보고("통합 로그와 모니터링 창이 마그네틱으로 작동 안하는데?") → 원인 확인·수정(D208)
+
+### KI-024: 맥에서 링크·로그 폴더·SFTP 파일 "열기"가 조용히 실패
+- **Status**: resolved
+- **Severity**: medium (맥에서만)
+- **Module**: backend (internal/app/channels_shell.go `openWithShell`)
+- **Trigger areas**: 맥(macOS) 빌드, 외부로 열기(링크 ⌘+클릭, 로그 폴더 열기, SFTP 파일 열기, 스토어 페이지)
+- **증상**: 맥에서 링크를 열거나 로그 폴더 열기를 눌러도 아무 일도 없고 오류도 안 보인다.
+- **원인**: Windows 가 아니면 모두 리눅스 명령 `xdg-open` 을 불렀다. 맥에는 그 명령이 없고, 오류는 `_ =` 로 버려졌다.
+- **해결**: darwin 이면 `open` 을 부른다(D199).
+- **History**:
+  - 2026-12-05: 맥 동작 분석에서 발견, 같은 날 해결(D199, 계획서 2026-12-05-1)
+
 
 ### KI-022: 파일 창이 가리키는 세션이 목록에서 막 빠지면 화면 전체가 "화면 오류"로 바뀜
 - **Status**: resolved
