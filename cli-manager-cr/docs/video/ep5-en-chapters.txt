@@ -1,0 +1,7 @@
+0:00 Intro
+0:11 Login script
+0:31 Output trigger
+0:43 On connect
+0:58 Macros
+1:14 Recording a macro
+1:29 Next

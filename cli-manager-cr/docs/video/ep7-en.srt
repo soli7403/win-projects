@@ -1,0 +1,31 @@
+1
+00:00:11,363 --> 00:00:19,677
+The lock in the status bar — the screen locks, connections stay open
+
+2
+00:00:19,677 --> 00:00:29,384
+Forgot it? Reset with the 24-character recovery code from setup (saved accounts are kept)
+
+3
+00:00:29,384 --> 00:00:34,163
+Unlock again with the app password
+
+4
+00:00:34,163 --> 00:00:44,728
+Settings > Security — auto-lock when idle or when Windows locks or sleeps · unlock with Windows sign-in
+
+5
+00:00:44,729 --> 00:00:51,472
+Settings > Backup — server list, settings, snippets and encrypted accounts in one file
+
+6
+00:00:51,473 --> 00:00:56,552
+On a new PC, Import backup — then unlock with the same app password
+
+7
+00:00:56,552 --> 00:01:08,156
+Settings > git sync — only one encrypted file goes to your private repository (no plain text)
+
+8
+00:01:08,157 --> 00:01:14,772
+Automatic on unlock, after changes and every 10 minutes — or Sync now

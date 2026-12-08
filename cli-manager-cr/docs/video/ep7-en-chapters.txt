@@ -1,0 +1,6 @@
+0:00 Intro
+0:11 App lock and recovery code
+0:34 Auto-lock
+0:44 Backup and restore
+0:56 Sync across PCs
+1:14 Wrap-up

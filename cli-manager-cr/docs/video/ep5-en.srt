@@ -1,0 +1,31 @@
+1
+00:00:11,362 --> 00:00:24,643
+Edit server > Automation — login script: when "wait for" appears, "send" is typed
+
+2
+00:00:24,644 --> 00:00:31,271
+The sudo password comes from a vault value — never stored in plain text
+
+3
+00:00:31,271 --> 00:00:43,091
+Output trigger for this server — notify and beep on OutOfMemoryError (Settings > Output rules for all connections)
+
+4
+00:00:43,092 --> 00:00:50,793
+On connect, sudo -i and the password are typed for you
+
+5
+00:00:50,794 --> 00:00:58,856
+OutOfMemoryError in the output — instant notification (a Windows notification too if the app is in the background)
+
+6
+00:00:58,856 --> 00:01:14,399
+Macros — wait for output, then send the next step (cd → git pull → status once "Already up to date" appears)
+
+7
+00:01:14,399 --> 00:01:23,300
+Record — what you type in the current pane becomes a macro (don't type passwords)
+
+8
+00:01:23,301 --> 00:01:29,835
+Name it, save it, and run it from the snippets in one click

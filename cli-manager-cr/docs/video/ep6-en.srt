@@ -1,0 +1,35 @@
+1
+00:00:13,625 --> 00:00:22,875
+Edit server > Advanced — jump host (ProxyJump): the server to go through first
+
+2
+00:00:22,875 --> 00:00:31,798
+Port forwarding tab — local (L), remote (R) and dynamic (D, SOCKS); this is the one place to change them
+
+3
+00:00:31,799 --> 00:00:40,579
+Connecting goes through the jump host — one result line per forward (failures in red)
+
+4
+00:00:40,579 --> 00:00:47,709
+The ⇄ 3 in the header — the number of forwards (warning color if any failed)
+
+5
+00:00:47,710 --> 00:00:59,871
+Click it — type, listen address, destination, status (connections) and traffic in one window
+
+6
+00:00:59,872 --> 00:01:10,837
+After querying from your DB tool, Refresh — connections and ↓ go up (read once when the window opens)
+
+7
+00:01:10,837 --> 00:01:18,856
+Copy puts the table on the clipboard · also opens from right-clicking the title bar > View port forwarding
+
+8
+00:01:18,856 --> 00:01:32,406
+Right-click the title bar > Install public key on this server… — no key yet? Create one right there
+
+9
+00:01:32,407 --> 00:01:42,413
+Install — one line added to authorized_keys; next time you log in with this key
