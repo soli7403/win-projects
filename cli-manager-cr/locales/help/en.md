@@ -460,6 +460,101 @@ See the output of several session windows **merged into one window in time order
 - Only the latest **200,000 lines** are kept in memory (Settings > Connection > **Merged log lines kept**, 50,000–1,000,000); older lines go first. If output is so heavy that the window falls behind, a `— n lines skipped —` mark appears (the terminals do not slow down).
 - The merged log window **snaps to the main window edges** like the monitor window, but not to the side the monitor window already uses. When the app locks, the lines are hidden.
 
+## AI connection (MCP) {#mcp}
+
+Lets AI tools such as the claude CLI **read the output of DariTerm session panes directly**. Instead of copying terminal output and pasting it, you just ask "look at the error in the web-01 pane". By default the AI tool can **only read** — it cannot send commands to servers and never receives vault contents such as passwords or keys. If you allow it separately, it can also run commands and transfer files (see "Letting AI control sessions" below). It is off by default.
+
+::: win
+![Settings > AI connection](mcp.png)
+:::
+
+### Turning it on and registering
+
+1. In Settings > **AI connection**, turn on **Enable AI connection**. When you see "Listening on 127.0.0.1:47821" it is ready.
+2. Under **Command to register with an AI tool**, pick the tool you use (**Claude · Gemini · Codex**) and register.
+   - **Claude · Gemini**: click [Copy command], paste it into a terminal (a local terminal tab in DariTerm works too) and run it **once**. The command starts with `claude mcp add …` (`gemini mcp add …` for Gemini) and registers DariTerm with that CLI.
+   - **Codex**: the codex CLI cannot take the token on the command line. Click [Copy settings] and paste the text at the end of the `.codex/config.toml` file in your home folder (three lines starting with `[mcp_servers.dariterm]`).
+3. **Right-click the title bar** of the session pane you want the AI to see and turn on **Show to AI**. An `AI` mark appears in the pane header; click the mark to turn it off.
+4. Open the AI tool you registered (the claude, gemini or codex CLI) again and ask. For example: "Find the recent errors in the web-01 session in DariTerm".
+
+### Using it from an AI tool on a server you reach over SSH (reverse tunnel)
+
+If you connect to a Linux server with VS Code Remote-SSH and use an AI tool such as the claude CLI on that server, the tool runs on the server and cannot reach DariTerm on this PC directly. Add a **reverse tunnel** to the SSH connection you already use, and the server's `127.0.0.1:47821` leads to DariTerm on this PC. It works the same on Windows and Mac.
+
+1. In Settings > AI connection, under **Use from an AI tool on a server you reach over SSH**, click [Copy line]. It is one line such as `RemoteForward 47821 127.0.0.1:47821` (if you changed the port, it shows that port).
+2. Open this PC's SSH config file and paste the line under that server's `Host` entry. On Windows the file is `C:\Users\<user>\.ssh\config`, on Mac `~/.ssh/config` (see the example below).
+3. In VS Code, **disconnect and connect again**. To try it once from a terminal, use `ssh -R 47821:127.0.0.1:47821 me@192.168.0.10`.
+4. Run the registration command in a **terminal on the server** (the remote terminal in VS Code). Keep the address as `http://127.0.0.1:47821/mcp`. For Codex, paste the text into `.codex/config.toml` on the server.
+5. On the server, run `curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:47821/mcp`. If it prints `401`, the tunnel reaches DariTerm (401 because the request had no token).
+
+Example SSH config file:
+
+```
+Host my-linux
+    HostName 192.168.0.10
+    User me
+    RemoteForward 47821 127.0.0.1:47821
+```
+
+- If it prints `000`, **the tunnel is not open**. Check that you connected again **after** editing the config file, and that you connected **by the Host name** such as `ssh my-linux` — if you connect by IP such as `ssh me@192.168.0.10`, that Host entry does not apply. In VS Code, close every remote window and connect again (reloading the window keeps the old connection). DariTerm must be running on this PC with AI connection turned on.
+- Use **only `127.0.0.1` or `localhost`** as the address. If you register with the server's IP or name, DariTerm rejects it (403).
+- If 47821 is already in use on the server (a shared server), change only the first port — add `RemoteForward 47901 127.0.0.1:47821` and register with `http://127.0.0.1:47901/mcp`.
+- If you open several VS Code windows, the second one may warn that forwarding failed, but it keeps working while the first connection's tunnel is alive. Closing the first connection closes the tunnel.
+- The tunnel does not open if the server's `sshd_config` disables `AllowTcpForwarding`.
+- While the tunnel is open, **other users of that server** can reach the port too. They still need the token, but the token is stored in the AI tool's settings file on the server, so take care on shared servers. Do not widen the tunnel to `0.0.0.0`.
+- Even through the tunnel, "this PC" in file upload and download means **the PC running DariTerm**, not the server.
+
+### What the AI tool can read
+
+| Tool | What it returns |
+|---|---|
+| Session list | Name, target, connection state and server OS of the sessions shown to AI |
+| Read output | Recent output of such a session (with line numbers, up to 500 lines per call) |
+| Search output | Lines matching a regular expression, with the lines around them |
+| Server list | Name, folder, address, port, user and environment of saved servers (passwords, keys, notes and login scripts are left out) |
+| Log file location | Path of the log file of a session that has output logging on |
+
+### Letting AI control sessions
+
+Besides reading, you can let the AI tool **run commands and transfer files**. Both of the following must be on.
+
+1. In Settings > AI connection, turn on **Let AI control sessions** (off by default).
+2. Right-click the **title bar** of the session pane you want to hand over and turn on **Allow AI control**. The mark in the pane header changes to `AI ✎`; click it to turn control off. It also turns off when the session closes or the app restarts ("Show all sessions to AI" does not turn it on).
+
+| What the AI tool can do | Details |
+|---|---|
+| Run a command | Types one command line into the terminal and presses Enter, waits until it ends or the text you want appears, then reads the output |
+| Type on the input line | Puts a command on the input line without Enter. You review it and press Enter yourself |
+| Wait for output | Waits until a given text appears or the output goes quiet, e.g. "tell me when the build is done" |
+| Files | List a folder, read a file, upload and download between this PC and the server (SFTP over SSH; this PC's files in a local terminal) |
+| Open and close sessions | Connects to a server from your server list in a new tab, or closes a session |
+| State and metrics | The shell's current folder, whether a program is running, the server's CPU, memory and disk |
+| Merged output | Reads the output of several sessions merged in time order |
+
+**DariTerm asks you first.** The approval window shows the exact command or paths. Check them and click [Allow] or [Deny] (no answer within 2 minutes counts as a denial).
+
+- **Always asked**: opening a session, anything in a session whose environment is marked production (prod), and commands that look dangerous (deleting, shutting down, disks, `sudo` and the like).
+- Everything else follows **Ask before acting** (on by default). If you tick **Don't ask again for 'ls' commands in this session** in the approval window, the same command (same first word — `ls -la`, `ls /var/log`) is not asked again until that session closes. A different command is asked the first time. Commands containing shell special characters such as `|`, `;`, `$` or `*`, commands in a local terminal, and file reads and transfers, are still asked. Commands containing characters that can disguise a command (quotes, backslash, `$`, `*`, …) are asked even when **Ask before acting** is off.
+- Commands typed by the AI appear **in the terminal as usual**. What it did (commands, paths) is written to `mcp-access.log`.
+- The AI cannot type while a full-screen program such as vim or top is open, while a program is running, or during a file transfer (ZMODEM).
+- The AI's file tools can **neither read nor write** the DariTerm data folder (vault, settings, token), secret folders on this PC such as `.ssh` and `.aws`, the startup folder, shell profiles, or config files such as `.gitconfig` and `.npmrc`. A folder that contains such a place (your home folder, for example) cannot be transferred as a whole either.
+- If you left half-typed text on the input line, the AI's command is appended to it. Do not leave half-typed text in a pane you handed over.
+- Output from a server may contain sentences meant to trick the AI. Allow a request only when the command in the approval window **matches what you asked for**. Allow production servers only when you really need to.
+
+### Good to know
+
+- Connections are accepted **only from this PC** (127.0.0.1). Other PCs cannot connect, and the token in the registration command must match. Do not show the command to others. If it leaked, click [New token] and register again.
+- **Only sessions with Show to AI turned on** can be read. Turning on **Show all sessions to AI** in Settings makes every open session readable.
+- For a session shown to AI, **the text on its screen is passed as is** to the AI tool. If you printed a secret on screen, for example with `cat .env`, that is read too. Do not turn it on for panes where you do such work.
+- Text coming from a server may contain sentences meant to trick the AI. DariTerm itself only allows reading, but keep the AI tool's confirmation prompts on so it does not act on such sentences elsewhere.
+- Output is collected in memory **from the moment you enable** the AI connection, the most recent **5,000 lines** per session. Older output is read from the output log file — turn it on in Settings > Logs and the AI tool can find the file. Turning the AI connection off deletes the collected lines.
+- Colors (ANSI) are removed; only text is passed. The screens of full-screen programs such as vim, less or top are skipped and replaced by a single marker line.
+- In a Windows local terminal (PowerShell), the prompt in front of a command line (`PS C:\…>`) may be missing because of how the input line is redrawn. The command you typed and its output are passed as they are.
+- While DariTerm is **locked**, nothing can be read. While DariTerm is not running, the AI tool cannot connect.
+- If another program is using the port (47821 by default) you will see "Cannot listen". Change the port and register again.
+- A record of what the AI tool read (time, tool, session name, line count) is kept in `mcp-access.log` in the data folder. The content itself is not recorded. If you allowed control, the commands it ran and the paths it used are recorded too.
+- To remove the registration, run `claude mcp remove dariterm` in a terminal (`gemini mcp remove --scope user dariterm` for Gemini). For Codex, delete the three `[mcp_servers.dariterm]` lines you pasted into `.codex/config.toml`.
+
 ## Importing from other apps {#import}
 
 **[Import]** in the sidebar. Check what you want and click [Import n].
@@ -538,6 +633,7 @@ Settings (the gear) are saved as soon as you change them.
 | File transfer | Server folder for uploaded images, upload cleanup, temp folder for server-to-server copy, ZMODEM |
 | Connection | Reconnect when disconnected, restore last layout, server monitor interval, merged log lines kept |
 | Logs | Output log and its options |
+| AI connection | Letting AI tools such as the claude CLI read session output (MCP), port, registration command, Let AI control sessions, Ask before acting |
 ::: win
 | git sync / Security / Backup / About | Sync; auto lock, Windows sign-in, saved accounts; backup; version, license, update check |
 :::

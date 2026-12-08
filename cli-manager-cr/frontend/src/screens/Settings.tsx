@@ -1,6 +1,6 @@
-// 설정 화면: 크게 보기 모달, 왼쪽 구역 내비 11개 + 오른쪽 본문. 모든 변경은 즉시 저장. 근거: spec/ui/settings.md.
+// 설정 화면: 크게 보기 모달, 왼쪽 구역 내비 12개(AI 연결은 D219) + 오른쪽 본문. 모든 변경은 즉시 저장. 근거: spec/ui/settings.md.
 import { useState, type ReactNode, type KeyboardEvent } from 'react';
-import { Palette, Keyboard, Command, ImageUp, Plug, ScrollText, RefreshCw, Shield, Archive, Info, Zap, CircleHelp } from 'lucide-react';
+import { Palette, Keyboard, Command, ImageUp, Plug, ScrollText, RefreshCw, Shield, Archive, Info, Zap, CircleHelp, Bot } from 'lucide-react';
 import { Modal } from '../ui/Modal';
 import { useUi, type SettingsSection } from '../state/ui';
 import { useApp } from '../state/app';
@@ -13,6 +13,7 @@ import { SettingsRules } from './SettingsRules';
 import { SettingsFiles } from './SettingsFiles';
 import { SettingsConnection } from './SettingsConnection';
 import { SettingsLog } from './SettingsLog';
+import { SettingsMcp } from './SettingsMcp';
 import { SettingsSync } from './SettingsSync';
 import { SettingsSecurity } from './SettingsSecurity';
 import { SettingsBackup } from './SettingsBackup';
@@ -29,6 +30,7 @@ const SECTIONS: { id: SettingsSection; label: MsgId; icon: typeof Palette }[] = 
   { id: 'files', label: 'settings.sec.files', icon: ImageUp },
   { id: 'connection', label: 'settings.sec.connection', icon: Plug },
   { id: 'log', label: 'settings.sec.log', icon: ScrollText },
+  { id: 'ai', label: 'settings.sec.ai', icon: Bot },
   { id: 'sync', label: 'settings.sec.sync', icon: RefreshCw },
   { id: 'security', label: 'settings.sec.security', icon: Shield },
   { id: 'backup', label: 'settings.sec.backup', icon: Archive },
@@ -108,6 +110,7 @@ export function Settings() {
     files: <SettingsFiles />,
     connection: <SettingsConnection />,
     log: <SettingsLog />,
+    ai: <SettingsMcp />,
     sync: <SettingsSync />,
     security: <SettingsSecurity />,
     backup: <SettingsBackup />,

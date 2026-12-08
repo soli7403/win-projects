@@ -12,6 +12,7 @@ export type EventName =
   | 'session.state'
   | 'session.traffic'
   | 'ui.request'
+  | 'ui.requestGone'
   | 'transfer.update'
   | 'copyjob.update'
   | 'vault.changed'
@@ -27,7 +28,8 @@ export type EventName =
   | 'mlog.window'
   | 'mlog.dock'
   | 'mlog.lines'
-  | 'mlog.focus';
+  | 'mlog.focus'
+  | 'mcp.state';
 
 export type EventHandler = (...args: any[]) => void;
 

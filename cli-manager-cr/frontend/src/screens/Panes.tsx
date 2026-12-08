@@ -16,6 +16,7 @@ import type { HostOs, SessionInfo } from '../ipc/types';
 import { OS_PROBE_COMMAND, hasOsButton, shownOs } from '../lib/osProbe';
 import { addMonitor, monitorServerKey, useMonitor } from '../state/monitor';
 import { toggleMergedLog, useMergedLog } from '../state/mergedLog';
+import { useMcp, isShared, isControlled, shareSession, controlSession } from '../state/mcp';
 import { isFileDrag, hoverStart, hoverEnd, dropFiles } from './fileDrag';
 // 이 파일은 t 를 지역 변수 이름으로 쓰므로 번역 함수는 tr 로 가져온다(D75).
 import { relabel, t as tr } from '../i18n';
@@ -171,6 +172,32 @@ export function PaneMonitorButton({ info }: { info: SessionInfo }) {
       onClick={() => void addMonitor(info.id)}
     >
       <Activity size={12} />
+    </button>
+  );
+}
+
+/**
+ * 창 머리글의 "AI 에 보이는 중" 표시 (ui/panes.md §2.9, D219): AI 연결(MCP)이 듣는 중이고 이 세션이 AI 에 보일 때만 나온다.
+ * 이 세션만 켠 것이면 누르면 끈다. "모든 세션 보이기"로 보이는 것이면 누를 수 없다(설정에서 끈다).
+ * AI 가 이 세션을 다룰 수 있으면(D220) 채워진 모양 "AI ✎" 이고, 누르면 제어 허용만 끈다(보이기는 그대로).
+ */
+export function PaneAiBadge({ info }: { info: SessionInfo }) {
+  const shown = useMcp((s) => isShared(s, info.id));
+  const ctl = useMcp((s) => isControlled(s, info.id));
+  const all = useMcp((s) => s.allSessions);
+  if (!shown) return null;
+  const title = ctl ? tr('mcp.paneCtl') : all ? tr('mcp.paneAll') : tr('mcp.paneOn');
+  return (
+    <button
+      className={`pane-ai${ctl ? ' ctl' : ''}`}
+      title={title}
+      aria-label={title}
+      disabled={all && !ctl}
+      data-testid="pane-ai"
+      onMouseDown={(e) => e.stopPropagation()}
+      onClick={() => void (ctl ? controlSession(info.id, false) : shareSession(info.id, false))}
+    >
+      {ctl ? 'AI ✎' : 'AI'}
     </button>
   );
 }
@@ -359,6 +386,19 @@ function PaneView({ tab, pane, total }: { tab: Tab; pane: PaneNode; total: numbe
       useApp.getState().pushToast({ kind: 'error', text: errorMessage(e) });
     }
   };
+  // AI 연결(MCP)이 듣는 중일 때만 메뉴에 "AI 에 보이기"를 둔다 (D219). 모든 세션 보이기면 켜진 채 비활성.
+  const mcpOn = useMcp((s) => s.listening);
+  const mcpAll = useMcp((s) => s.allSessions);
+  const aiShared = useMcp((s) => !!info && s.shared.includes(info.id));
+  // 설정에서 "AI 가 세션을 다루게 허용"을 켰으면 그 아래 "AI 제어 허용"도 둔다 (D220).
+  const mcpControl = useMcp((s) => s.control);
+  const aiControlled = useMcp((s) => !!info && s.controlled.includes(info.id));
+  const aiItems: MenuItem[] = mcpOn && info
+    ? [
+        { label: aiShared || mcpAll ? tr('mcp.menuOn') : tr('mcp.menuOff'), disabled: mcpAll, onSelect: () => void shareSession(info.id, !aiShared) },
+        ...(mcpControl ? [{ label: aiControlled ? tr('mcp.menuCtlOn') : tr('mcp.menuCtlOff'), onSelect: () => void controlSession(info.id, !aiControlled) }] : []),
+      ]
+    : [];
   const menu: MenuItem[] = [
     { label: tr('common.copy'), shortcut: macKeyText('Ctrl+Shift+C'), disabled: !hasSession, onSelect: () => { const sel = termHandles.get(pane.id)?.getSelection(); if (sel) void getBackend().invoke('clip.writeText', [sel]).catch(() => undefined); } },
     { label: tr('paste.ok'), shortcut: macKeyText('Ctrl+V'), disabled: !hasSession, onSelect: () => { const t = termHandles.get(pane.id); if (t && pane.sessionId) void pasteFromClipboard(pane.id, pane.sessionId, t); } },
@@ -373,6 +413,7 @@ function PaneView({ tab, pane, total }: { tab: Tab; pane: PaneNode; total: numbe
     { label: info?.protocol === 'local' ? tr('pane.openFiles') : tr('pane.openSftp'), shortcut: scLabels.sftp || undefined, disabled: !info?.canSftp && info?.protocol !== 'local', onSelect: () => { focusPane(pane.id); useUi.getState().setSftpOpen(groupOf(tab), true); } },
     ...(forwards.length ? [{ label: tr('fwdinfo.menu', { count: forwards.length }), onSelect: () => setFwdOpen(true) }] : []),
     ...toolItems,
+    ...aiItems,
     { label: tr('pane.reconnect'), disabled: !hasSession || entry?.info.state === 'connected', onSelect: () => void reconnect() },
     { separator: true },
     { label: tr('pane.close'), danger: true, onSelect: () => void closePane(pane.id) },
@@ -409,6 +450,7 @@ function PaneView({ tab, pane, total }: { tab: Tab; pane: PaneNode; total: numbe
         {hasOsButton(info) && <PaneOsButton info={info!} />}
         {info?.protocol === 'ssh' && <PaneMonitorButton info={info} />}
         {info && <PaneMergedLogButton info={info} />}
+        {info && <PaneAiBadge info={info} />}
         {forwards.length > 0 && (
           <button
             className={`pane-fwd${fwdFailed ? ' failed' : ''}`}

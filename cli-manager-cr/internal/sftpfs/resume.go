@@ -72,6 +72,8 @@ type transferBatch struct {
 	fnNotify  func(szText string)
 	szSession string
 	bMulti    bool
+	// fnGuard 는 이 PC 쪽 경로를 옮기기 직전에 본다(AI 연결의 보호 경로, D220). nil 이면 보지 않는다.
+	fnGuard func(szLocalPath string) error
 	// bStop 은 묶음의 남은 파일을 시작하지 않게 한다 (전송 취소).
 	bStop atomic.Bool
 

@@ -165,6 +165,10 @@ func (pService *Service) registerSession() {
 		if pSession != nil {
 			pSession.Close()
 		}
+		if pService.pMcp != nil {
+			// 닫은 뒤에 지운다 — 먼저 지우면 닫히기 전에 읽힌 조각이 버퍼를 다시 만들어 남는다 (D219)
+			pService.pMcp.onSessionClosed(szId)
+		}
 		return nil, nil
 	})
 	pRouter.Handle("session.reconnect", func(slArgs []json.RawMessage) (any, error) {

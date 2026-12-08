@@ -209,3 +209,22 @@ func TestShellCwdCommandRuns(t *testing.T) {
 	// 해석은 실패 없이 끝나야 한다(이 PC 에는 같은 부모 아래 터미널 셸이 없으니 보통 "모름").
 	_, _ = ParseShellCwd(szOut)
 }
+
+// 앞쪽 상태: 셸이 앞이면 prompt, 다른 프로그램이 앞이면 busy, tmux 안이거나 셸을 못 찾으면 unknown (D220).
+func TestShellStateForeground(t *testing.T) {
+	if st := ParseShellState(cwdBase("/home/u", g_ciTestShell).String()); st.M_szForeground != G_cszFgPrompt || st.M_szCwd != "/home/u" {
+		t.Fatalf("프롬프트: %+v", st)
+	}
+	out := cwdBase("/home/u", 4200)
+	out.proc(4200, g_ciTestShell, 4200, g_ciTestPts0, 4200, "/srv/build") // 앞에서 도는 make
+	if st := ParseShellState(out.String()); st.M_szForeground != G_cszFgBusy || st.M_szCwd != "/srv/build" {
+		t.Fatalf("실행 중: %+v", st)
+	}
+	out.slTmux = []string{"/dev/pts/0|/var/log"}
+	if st := ParseShellState(out.String()); st.M_szForeground != G_cszFgUnknown || st.M_szCwd != "/var/log" {
+		t.Fatalf("tmux: %+v", st)
+	}
+	if st := ParseShellState("garbage"); st.M_szForeground != G_cszFgUnknown || st.M_szCwd != "" {
+		t.Fatalf("모름: %+v", st)
+	}
+}

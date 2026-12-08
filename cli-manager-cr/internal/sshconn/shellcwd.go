@@ -68,6 +68,44 @@ func (pConn *Conn) ShellCwd() (string, bool) {
 //  2. 그 터미널에 tmux 가 붙어 있으면 tmux 가 알려 준 폴더.
 //  3. 그 터미널의 앞에서 도는 프로그램(안에서 다시 띄운 셸 등)의 폴더. 읽을 수 없으면(sudo 로 바꾼 사용자 등) 로그인 셸의 폴더.
 func ParseShellCwd(szOut string) (string, bool) {
+	state := ParseShellState(szOut)
+	return state.M_szCwd, state.M_szCwd != ""
+}
+
+// 터미널 앞쪽(foreground) 상태 (AI 연결의 세션 상태·명령이 끝났는지 보기, D220).
+const (
+	G_cszFgPrompt  = "prompt"  // 로그인 셸이 앞에 있다 — 프롬프트에서 입력을 기다리는 것으로 본다
+	G_cszFgBusy    = "busy"    // 다른 프로그램이 앞에서 돌고 있다
+	G_cszFgUnknown = "unknown" // 알 수 없다(/proc 이 없는 서버, 채널 거부, tmux 안 등)
+)
+
+// ShellState 는 이 연결의 터미널 셸 상태다.
+type ShellState struct {
+	M_szCwd        string // 현재 폴더(모르면 빈 글자)
+	M_szForeground string // G_cszFg…
+}
+
+// ShellState 는 터미널 셸의 현재 폴더와 앞쪽 상태를 한 번에 읽는다(ShellCwd 와 같은 명령, 별개 exec 채널).
+func (pConn *Conn) ShellState() ShellState {
+	if pConn == nil || pConn.Client == nil {
+		return ShellState{M_szForeground: G_cszFgUnknown}
+	}
+	bOut, errRun := pConn.OutputTimeout(G_cszShellCwdCommand, g_durShellCwd)
+	if errRun != nil {
+		return ShellState{M_szForeground: G_cszFgUnknown}
+	}
+	return ParseShellState(string(bOut))
+}
+
+// ParseShellState 는 G_cszShellCwdCommand 의 출력에서 현재 폴더(ParseShellCwd 의 규칙)와 앞쪽 상태를 고른다.
+// 앞쪽 상태: 로그인 셸을 찾았고 그 터미널의 앞쪽 프로세스 그룹이 셸 자신이면 prompt, 다른 것이면 busy.
+// tmux 가 붙어 있으면(앞쪽은 언제나 tmux 다) unknown.
+func ParseShellState(szOut string) ShellState {
+	szCwd, szFg := parseShellState(szOut)
+	return ShellState{M_szCwd: szCwd, M_szForeground: szFg}
+}
+
+func parseShellState(szOut string) (string, string) {
 	iSelf := 0
 	mProc := map[int]shellProc{}
 	mCwd := map[int]string{}
@@ -98,24 +136,33 @@ func ParseShellCwd(szOut string) (string, bool) {
 		}
 	}
 	if !bEnd || iSelf <= 0 {
-		return "", false
+		return "", G_cszFgUnknown
 	}
 	shell, bFound := findLoginShell(iSelf, mProc)
 	if !bFound {
-		return "", false
+		return "", G_cszFgUnknown
 	}
+	bTmuxHere := false
 	if szTty := ptsPath(shell.iTty); szTty != "" {
-		if szDir := mTmux[szTty]; usableDir(szDir) {
-			return szDir, true
+		var szDir string
+		if szDir, bTmuxHere = mTmux[szTty]; usableDir(szDir) {
+			return szDir, G_cszFgUnknown
 		}
 	}
+	szFg := G_cszFgBusy
+	switch {
+	case bTmuxHere || shell.iTpgid <= 0:
+		szFg = G_cszFgUnknown // tmux 가 붙어 있으면 앞쪽은 언제나 tmux 다 — 그 안의 셸 상태는 모른다
+	case shell.iTpgid == shell.iPid:
+		szFg = G_cszFgPrompt
+	}
 	if szDir := mCwd[shell.iTpgid]; usableDir(szDir) {
-		return szDir, true
+		return szDir, szFg
 	}
 	if szDir := mCwd[shell.iPid]; usableDir(szDir) {
-		return szDir, true
+		return szDir, szFg
 	}
-	return "", false
+	return "", szFg
 }
 
 // parseShellProc 는 "<pid> <ppid> <pgrp> <sid> <tty_nr> <tpgid>" 를 읽는다.

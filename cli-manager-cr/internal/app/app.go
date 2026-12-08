@@ -12,6 +12,7 @@ import (
 	"dariterm/internal/ipc"
 	"dariterm/internal/license"
 	"dariterm/internal/logclean"
+	"dariterm/internal/mcpserver"
 	"dariterm/internal/session"
 	"dariterm/internal/store"
 	"dariterm/internal/vault"
@@ -36,6 +37,8 @@ type Service struct {
 	pMonitor  *monitorState // 서버 모니터링 (D183)
 	// 통합 로그 (D188)
 	pMergedLog *mergedLogState
+	// AI 연결(MCP) (D219)
+	pMcp *mcpState
 }
 
 // G_ciSessionLogKeepDaysDefault 는 설정 sessionLogKeepDays 의 기본값이다 (data/store.md, session.md §6).
@@ -85,6 +88,12 @@ func NewService(szDataDir string, emitter ipc.Emitter) (*Service, error) {
 				pService.pMergedLog.pMgr.SessionState(info.M_szId, info.M_szState)
 			}
 		}
+		// AI 연결의 출력 버퍼: 다시 연결되면 줄 나누기를 새로 시작한다 (D219).
+		if szEvent == "session.state" && pService.pMcp != nil && len(anyData) > 0 {
+			if info, bOk := anyData[0].(session.Info); bOk {
+				pService.pMcp.onSessionState(info.M_szId, info.M_szState)
+			}
+		}
 		pService.pRouter.Emit(szEvent, anyData...)
 	})
 	// 창 머리글의 세션별 전송량: 1초마다 바뀐 세션만 묶어 session.traffic 으로 보낸다 (D160).
@@ -113,6 +122,7 @@ func NewService(szDataDir string, emitter ipc.Emitter) (*Service, error) {
 	pService.registerClipboard()
 	pService.registerMonitor()
 	pService.registerMergedLog()
+	pService.registerMcp()
 	// 본창 신호 감시는 두 보조 창을 다 등록한 뒤에 시작한다 — 감시 고루틴이 pMergedLog 를 읽는다(KI-021 ②).
 	// 한계는 띄우는 쪽에서 읽는다(고루틴 안에서 읽으면 시험이 바꾸는 값과 race).
 	go pService.watchHeartbeat(pService.pMonitor, g_durHeartbeatLimit)
@@ -122,12 +132,21 @@ func NewService(szDataDir string, emitter ipc.Emitter) (*Service, error) {
 
 // TermInput 은 터미널 입력을 세션으로 보낸다 (spec/ipc.md §1 TermInput).
 func (pService *Service) TermInput(szSessionId string, szText string) {
+	mcpserver.UserInput(szSessionId, szText) // 사용자가 줄을 끝내거나 지우면 AI 가 넣어 둔 글 표시를 푼다 (D220)
+	pService.termInput(szSessionId, szText)
+}
+
+// termInput 은 입력을 세션으로 보낸다(사용자의 입력과 AI 의 입력이 함께 쓴다).
+func (pService *Service) termInput(szSessionId string, szText string) {
 	pSession, errGet := pService.pSessions.Get(szSessionId)
 	if errGet != nil {
 		return
 	}
 	if pService.pMergedLog != nil {
 		pService.pMergedLog.pMgr.Input(szSessionId, szText) // 그 줄의 에코는 통합 로그에 넣지 않는다 (D190)
+	}
+	if pService.pMcp != nil {
+		pService.pMcp.pBuf.Input(szSessionId, szText) // 다시 그리기 구간을 끝낸다 (D219)
 	}
 	pSession.Input(szText)
 }
@@ -148,6 +167,7 @@ func (pService *Service) Router() *ipc.Router {
 
 // Close 는 종료 시 store 를 즉시 저장하고 볼트를 잠근다.
 func (pService *Service) Close() error {
+	pService.stopMcp()
 	pService.stopMonitor()
 	errMergedLog := pService.stopMergedLog()
 	pService.stopSync()

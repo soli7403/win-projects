@@ -227,6 +227,35 @@ export function createFakeBackend(): Backend {
   let mlogSeq = 0;
   let mlogRecording = '';
   const mlogState = () => ({ slots: mlogSlots, max: 4, recording: mlogRecording });
+  // AI 연결(MCP, D219)
+  const mcp = { enabled: false, port: 47821, allSessions: false, token: '', shared: [] as string[], control: false, confirm: true, controlled: [] as string[] };
+  const mcpStatus = () => {
+    const url = `http://127.0.0.1:${mcp.port}/mcp`;
+    return {
+      enabled: mcp.enabled,
+      port: mcp.port,
+      allSessions: mcp.allSessions,
+      listening: mcp.enabled,
+      error: '',
+      token: mcp.token,
+      url,
+      command: mcp.token ? `claude mcp add --transport http --scope user dariterm ${url} --header "Authorization: Bearer ${mcp.token}"` : '',
+      // 도구별 등록 내용 (D221)
+      commands: mcp.token
+        ? {
+            claude: `claude mcp add --transport http --scope user dariterm ${url} --header "Authorization: Bearer ${mcp.token}"`,
+            gemini: `gemini mcp add --transport http --scope user dariterm ${url} --header "Authorization: Bearer ${mcp.token}"`,
+            codex: `[mcp_servers.dariterm]\nurl = "${url}"\nhttp_headers = { "Authorization" = "Bearer ${mcp.token}" }`,
+          }
+        : {},
+      shared: [...mcp.shared],
+      control: mcp.control,
+      confirm: mcp.confirm,
+      controlled: [...mcp.controlled],
+    };
+  };
+  const mcpEmit = () =>
+    emit('mcp.state', { enabled: mcp.enabled, listening: mcp.enabled, allSessions: mcp.allSessions, shared: [...mcp.shared], control: mcp.control, controlled: [...mcp.controlled] });
   const mlogSend = (lines: unknown[][]) => emit('mlog.lines', { seq: ++mlogSeq, lines });
   // 백엔드는 세션 출력을 읽는 즉시 줄로 나눈다(D190) — 가짜에서는 session.data 를 보낼 때 줄바꿈으로만 나눠 흉내 낸다.
   const mlogFeed = (sid: string, text: string) => {
@@ -423,6 +452,11 @@ export function createFakeBackend(): Backend {
     },
     'session.close': ([id]) => {
       sessions.delete(String(id));
+      if (mcp.shared.includes(String(id)) || mcp.controlled.includes(String(id))) {
+        mcp.shared = mcp.shared.filter((x) => x !== String(id));
+        mcp.controlled = mcp.controlled.filter((x) => x !== String(id));
+        mcpEmit();
+      }
       traffic.delete(String(id));
       fwdAsks.delete(String(id));
       return undefined;
@@ -512,6 +546,44 @@ export function createFakeBackend(): Backend {
       return { open: monWindowOpen, count: monSlots.length };
     },
     'monitor.export': () => null,
+    // AI 연결(MCP, D219): 실제로 듣지는 않고 상태만 흉내 낸다.
+    'mcp.status': () => mcpStatus(),
+    'mcp.configure': ([patch]) => {
+      const p = (patch ?? {}) as { enabled?: boolean; port?: number; allSessions?: boolean; control?: boolean; confirm?: boolean };
+      if (p.port !== undefined && (p.port < 1024 || p.port > 65535)) throw new Error(t('be.mcp.badPort', { min: 1024, max: 65535 }));
+      if (p.enabled !== undefined) mcp.enabled = p.enabled;
+      if (p.port !== undefined) mcp.port = p.port;
+      if (p.allSessions !== undefined) mcp.allSessions = p.allSessions;
+      if (mcp.enabled && !mcp.token) mcp.token = 'f'.repeat(64);
+      if (p.control !== undefined) mcp.control = p.control;
+      if (p.confirm !== undefined) mcp.confirm = p.confirm;
+      if (!mcp.enabled) mcp.shared = [];
+      if (!mcp.enabled || !mcp.control) mcp.controlled = [];
+      mcpEmit();
+      return mcpStatus();
+    },
+    'mcp.resetToken': () => {
+      mcp.token = mcp.token.startsWith('f') ? 'e'.repeat(64) : 'f'.repeat(64);
+      return mcpStatus();
+    },
+    'mcp.share': ([id, on]) => {
+      const sid = String(id);
+      if (on && !sessions.has(sid)) throw new Error('세션이 없습니다');
+      mcp.shared = on ? [...mcp.shared.filter((x) => x !== sid), sid] : mcp.shared.filter((x) => x !== sid);
+      if (!on) mcp.controlled = mcp.controlled.filter((x) => x !== sid);
+      mcpEmit();
+      return undefined;
+    },
+    // 세션별 "AI 제어 허용"(D220): 설정에서 제어를 켜야 하고, 켜면 AI 에 보이기도 켜진다.
+    'mcp.control': ([id, on]) => {
+      const sid = String(id);
+      if (on && !mcp.control) throw new Error(t('be.mcp.controlOff'));
+      if (on && !sessions.has(sid)) throw new Error('세션이 없습니다');
+      mcp.controlled = on ? [...mcp.controlled.filter((x) => x !== sid), sid] : mcp.controlled.filter((x) => x !== sid);
+      if (on && !mcp.shared.includes(sid)) mcp.shared = [...mcp.shared, sid];
+      mcpEmit();
+      return undefined;
+    },
     'mlog.list': () => ({ ...mlogState(), dock: '' }),
     'mlog.add': ([id]) => {
       const sid = String(id);

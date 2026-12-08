@@ -333,6 +333,7 @@ export const SETTINGS_HELP_TOPIC: Record<string, string> = {
   files: 'sftp',
   connection: 'connect',
   log: 'log',
+  ai: 'mcp',
   sync: 'sync',
   security: 'vault',
   backup: 'sync',

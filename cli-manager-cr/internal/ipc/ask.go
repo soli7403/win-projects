@@ -1,6 +1,7 @@
 package ipc
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -62,6 +63,53 @@ func (pAsker *Asker) Ask(szKind string, mapFields map[string]any) (json.RawMessa
 		pAsker.remove(szId)
 		return nil, false
 	}
+}
+
+// G_cszEventRequestGone 은 답을 기다리던 질문이 없어졌다는 이벤트다(시한·요청 취소) — 화면은 그 질문 창을 닫는다.
+const G_cszEventRequestGone = "ui.requestGone"
+
+// AskCtx 는 Ask 와 같되 durTimeout 안에 답이 없거나 ctx 가 끝나면 취소로 보고, 화면에 그 질문이 없어졌다고 알린다
+// (ui.requestGone {requestId}). AI 연결의 승인 질문처럼 묻는 쪽이 오래 기다릴 수 없을 때 쓴다 (D220).
+func (pAsker *Asker) AskCtx(ctx context.Context, szKind string, mapFields map[string]any, durTimeout time.Duration) (json.RawMessage, bool) {
+	szId, errId := newRequestId()
+	if errId != nil {
+		return nil, false
+	}
+	chAnswer := make(chan json.RawMessage, 1)
+	pAsker.mtxData.Lock()
+	pAsker.mapPending[szId] = chAnswer
+	pAsker.mtxData.Unlock()
+
+	mapEvent := map[string]any{"requestId": szId, "kind": szKind}
+	for szKey, anyValue := range mapFields {
+		mapEvent[szKey] = anyValue
+	}
+	pAsker.pRouter.Emit("ui.request", mapEvent)
+
+	timerTimeout := time.NewTimer(durTimeout)
+	defer timerTimeout.Stop()
+	select {
+	case rawAnswer := <-chAnswer:
+		pAsker.remove(szId)
+		if len(rawAnswer) == 0 || string(rawAnswer) == "null" {
+			return nil, false
+		}
+		return rawAnswer, true
+	case <-timerTimeout.C:
+	case <-ctx.Done():
+	}
+	pAsker.remove(szId)
+	// 시한과 답이 같은 순간에 왔을 수 있다 — 이미 받은 답이 있으면 그것을 쓴다(remove 뒤에는 더 들어오지 않는다).
+	select {
+	case rawAnswer := <-chAnswer:
+		if len(rawAnswer) == 0 || string(rawAnswer) == "null" {
+			return nil, false
+		}
+		return rawAnswer, true
+	default:
+	}
+	pAsker.pRouter.Emit(G_cszEventRequestGone, map[string]any{"requestId": szId})
+	return nil, false
 }
 
 // Reply 는 질문 id 의 답을 전한다 (spec/ipc.md §1 Reply). 없는 id 는 무시한다.

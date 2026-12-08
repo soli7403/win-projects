@@ -25,6 +25,7 @@ import { startImportSuggestion } from "./state/importSuggest";
 import { subscribeUpdateEvents, useUpdate } from './state/update';
 import { subscribeMonitorEvents } from './state/monitor';
 import { startMergedLog } from './state/mergedLog';
+import { subscribeMcpEvents, mcpOpenSession, mcpCloseSession } from './state/mcp';
 import { Settings } from './screens/Settings';
 import { ImportDialog } from './screens/ImportDialog';
 import { HelpDialog } from './screens/HelpDialog';
@@ -75,8 +76,15 @@ export function App() {
         subscribeUpdateEvents(),
         subscribeMonitorEvents(),
         startMergedLog(),
+        subscribeMcpEvents(),
         startHeartbeat(),
-        b.on('ui.request', (r: UiRequest) => useRequests.getState().push(r)),
+        // AI 연결의 세션 열기·닫기(mcpOpen·mcpClose)는 창을 띄우지 않고 화면이 곧바로 처리해 답한다 (D220).
+        b.on('ui.request', (r: UiRequest | { requestId: string; kind: 'mcpOpen'; hostId: string } | { requestId: string; kind: 'mcpClose'; sessionId: string }) => {
+          if (r.kind === 'mcpOpen') void mcpOpenSession(r.requestId, r.hostId);
+          else if (r.kind === 'mcpClose') void mcpCloseSession(r.requestId, r.sessionId);
+          else useRequests.getState().push(r);
+        }),
+        b.on('ui.requestGone', (g: { requestId: string }) => useRequests.getState().drop(g.requestId)),
       ];
       // OS 언어(백엔드가 알려 줌)는 첫 실행 언어 선택의 기본값과, 고르기 전 화면 언어로 쓴다.
       const info = await b.invoke<{ osLanguage?: string; domainJoined?: boolean }>('app.info').catch(() => undefined);

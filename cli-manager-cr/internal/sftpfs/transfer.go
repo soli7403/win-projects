@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -257,8 +258,34 @@ func (pService *Service) SessionId() string { return pService.Queue.szSession }
 // 사용자가 전송을 취소하면 남은 파일을 올리지 않고 오류 없이 끝낸다 (D176).
 // 반환은 올린 원격 경로 배열이다.
 func (pService *Service) UploadPaths(slLocal []string, szRemoteDir string) ([]string, error) {
+	return pService.UploadPathsGuarded(slLocal, szRemoteDir, nil)
+}
+
+// ErrGuarded 는 옮기려는 이 PC 쪽 경로가 보호된 곳이라 전송을 그만뒀다는 오류다.
+var ErrGuarded = errors.New("protected path")
+
+// guard 는 옮기기 직전에 이 PC 쪽 경로를 본다. 맞은편도 이 PC 이면(로컬 터미널) 그쪽도 본다.
+func (pBatch *transferBatch) guard(szLocal string, bOtherLocal bool, szOther string) error {
+	if pBatch == nil || pBatch.fnGuard == nil {
+		return nil
+	}
+	if errGuard := pBatch.fnGuard(szLocal); errGuard != nil {
+		return fmt.Errorf("%w: %v", ErrGuarded, errGuard)
+	}
+	if bOtherLocal {
+		if errGuard := pBatch.fnGuard(szOther); errGuard != nil {
+			return fmt.Errorf("%w: %v", ErrGuarded, errGuard)
+		}
+	}
+	return nil
+}
+
+// UploadPathsGuarded 는 UploadPaths 와 같되, 폴더 안의 항목까지 하나하나 fnGuard 로 본 뒤에 올린다.
+// 걸리는 항목을 만나면 거기서 오류(ErrGuarded)로 끝낸다.
+func (pService *Service) UploadPathsGuarded(slLocal []string, szRemoteDir string, fnGuard func(string) error) ([]string, error) {
 	var slOut []string
 	pBatch := pService.newBatch(manyFiles(LocalBackend{}, slLocal))
+	pBatch.fnGuard = fnGuard
 	for _, szLocal := range slLocal {
 		szRemote, errPlan := planTarget(LocalBackend{}, "local", szLocal, pService.be, pService.szFsKey, szRemoteDir)
 		if errPlan != nil {
@@ -276,6 +303,9 @@ func (pService *Service) UploadPaths(slLocal []string, szRemoteDir string) ([]st
 
 // uploadOne 은 파일이면 작업 하나를, 폴더면 원격 폴더를 만들고 안을 재귀로 올린다.
 func (pService *Service) uploadOne(szLocal string, szRemote string, pslOut *[]string, pBatch *transferBatch) error {
+	if errGuard := pBatch.guard(szLocal, pService.szFsKey == "local", szRemote); errGuard != nil {
+		return errGuard
+	}
 	info, errStat := os.Stat(szLocal)
 	if errStat != nil {
 		return errStat
@@ -335,11 +365,22 @@ func queueCopy(srcBe Backend, szSrc string, szSrcKey string, dstBe Backend, szDs
 // DownloadPaths 는 원격 파일·폴더를 로컬 폴더 아래로 받는다. 개별 파일 실패는 그 항목에만 표시하고 계속한다.
 // 반환은 저장한 로컬 폴더 경로다.
 func (pService *Service) DownloadPaths(slRemote []string, szLocalDir string) (string, error) {
+	return pService.DownloadPathsGuarded(slRemote, szLocalDir, nil)
+}
+
+// DownloadPathsGuarded 는 DownloadPaths 와 같되, 받는 자리 하나하나를 쓰기 직전에 fnGuard 로 본다.
+// 걸리는 자리를 만나면 거기서 오류(ErrGuarded)로 끝낸다.
+func (pService *Service) DownloadPathsGuarded(slRemote []string, szLocalDir string, fnGuard func(string) error) (string, error) {
 	pBatch := pService.newBatch(manyFiles(pService.be, slRemote))
+	pBatch.fnGuard = fnGuard
 	for _, szRemote := range slRemote {
 		szLocal, errPlan := planTarget(pService.be, pService.szFsKey, szRemote, LocalBackend{}, "local", szLocalDir)
 		if errPlan != nil {
 			return szLocalDir, errPlan
+		}
+		// 서버의 파일 이름에 든 경로 글자(Linux 에서는 "..\..\x" 도 이름이다)로 받는 폴더 밖에 쓰지 않는다.
+		if filepath.Clean(filepath.Dir(szLocal)) != filepath.Clean(szLocalDir) {
+			return szLocalDir, fmt.Errorf("unsafe file name from the server: %q", szRemote)
 		}
 		if errBuild := pService.downloadOne(szRemote, szLocal, pBatch); errBuild != nil {
 			return szLocalDir, errBuild
@@ -348,11 +389,19 @@ func (pService *Service) DownloadPaths(slRemote []string, szLocalDir string) (st
 	return szLocalDir, nil
 }
 
+// safeLocalName 은 서버가 준 파일 이름이 이 PC 에서 이름 하나로만 쓰이는지다(경로 구분 글자·드라이브 표시·"."·".." 가 없다).
+func safeLocalName(szName string) bool {
+	return szName != "" && szName != "." && szName != ".." && !strings.ContainsAny(szName, `/\:`)
+}
+
 // downloadOne 은 원격 파일이면 작업 하나를, 폴더면 로컬 폴더를 만들고 재귀로 받는다.
 // 사용자가 전송을 취소한 뒤에는 묶음의 남은 파일을 시작하지 않는다 (D176).
 func (pService *Service) downloadOne(szRemote string, szLocal string, pBatch *transferBatch) error {
 	if pBatch.bStop.Load() {
 		return nil
+	}
+	if errGuard := pBatch.guard(szLocal, pService.szFsKey == "local", szRemote); errGuard != nil {
+		return errGuard
 	}
 	info, errStat := pService.be.Stat(szRemote)
 	if errStat != nil {
@@ -367,7 +416,12 @@ func (pService *Service) downloadOne(szRemote string, szLocal string, pBatch *tr
 			return errRead
 		}
 		for _, child := range infos {
-			_ = pService.downloadOne(pService.be.Join(szRemote, child.Name()), filepath.Join(szLocal, child.Name()), pBatch)
+			if !safeLocalName(child.Name()) { // 받는 폴더 밖을 가리키는 이름은 받지 않는다
+				continue
+			}
+			if errChild := pService.downloadOne(pService.be.Join(szRemote, child.Name()), filepath.Join(szLocal, child.Name()), pBatch); errors.Is(errChild, ErrGuarded) {
+				return errChild // 보호된 자리 — 묶음을 그만둔다(다른 실패는 그 항목에만 남기고 계속한다)
+			}
 		}
 		return nil
 	}

@@ -593,6 +593,11 @@ func (pSess *sshSession) ShellCwd() (string, bool) {
 	return pSess.conn.ShellCwd()
 }
 
+// ShellState 는 이 창의 셸의 현재 폴더와 앞쪽 상태(프롬프트인지, 다른 프로그램이 도는지)다 (AI 연결, D220).
+func (pSess *sshSession) ShellState() sshconn.ShellState {
+	return pSess.conn.ShellState()
+}
+
 // ExecOutput 은 이 SSH 연결에서 명령 하나를 실행한 출력이다 (이어 보낸 파일의 checksum 계산, D176).
 func (pSess *sshSession) ExecOutput(szCommand string) ([]byte, error) {
 	return pSess.conn.Output(szCommand)

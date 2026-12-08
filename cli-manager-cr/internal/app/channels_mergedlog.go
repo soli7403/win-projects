@@ -153,7 +153,8 @@ func (pService *Service) registerMergedLog() {
 	pService.pMergedLog = pState
 	// 세션이 서버에서 읽은 출력을 화면용 묶음보다 먼저 받는다(D190) — 칸에 없는 세션은 Feed 가 바로 돌아간다.
 	// 사용자 입력은 TermInput, 연결 상태는 session.state 를 보낼 때 알린다(app.go).
-	pService.pSessions.SetOutputTap(pState.pMgr.Feed)
+	// 탭은 하나뿐이라 AI 연결의 출력 버퍼와 한 함수로 묶어 건다(installOutputTap, channels_mcp.go, D219).
+	pService.installOutputTap()
 	pRouter := pService.pRouter
 
 	// mlog.list: 통합 로그 창이 열릴 때 칸 목록·파일로 계속 쓰기·붙은 쪽을 받는다.

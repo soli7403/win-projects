@@ -226,6 +226,7 @@ Settings (gear icon) are saved as soon as you change them.
 - **File transfer**: server upload folder for images, auto-delete old uploads, ZMODEM download folder
 - **Connection**: reconnect when disconnected, restore last layout (reopens your tabs, splits and servers when the app starts)
 - **Log**: log terminal output, timestamp each line, keep ANSI codes, retention
+- **AI connection**: let AI tools such as the claude CLI read the output of sessions you allow (MCP, off by default, read-only unless you allow more). Turn it on, run the registration command once, then right-click a pane's title bar > "Show to AI" to choose sessions. With **Let AI control sessions** on and "Allow AI control" turned on for a pane (title bar right-click), the AI can also run commands and transfer files there — DariTerm asks for your approval first — see the help topic "AI connection (MCP)"
 - **git sync / Security (including Create SSH key) / Backup / About**
 
 ## 21. Personal and business use

@@ -95,6 +95,11 @@
 | `mlog.ack` | 묶음 번호 | (D188) 없음. 통합 로그 창이 `mlog.lines` 묶음을 처리했다는 알림(처리 안 된 묶음이 100개면 줄을 버리고 센다, D190) |
 | `mlog.window` | `"open"` \| `"close"` \| `"status"` | (D188) `{open, count}` — close 는 모든 칸을 빼고(표시 줄 없음) 창을 닫는다. 묻지 않는다 |
 | `mlog.focus` | 세션 id | (D188) 세션이 있으면 `true` — 본창을 앞으로 하고 `mlog.focus` 이벤트. 없으면 `false` |
+| `mcp.status` | | (2026-12-08, D219, behavior/mcp.md) `{enabled, port, allSessions, listening, error, token, url, command, commands: {claude, gemini, codex}, shared: [세션 id], control, confirm, controlled: [세션 id]}` — 설정 > AI 연결이 열릴 때. `control` = AI 가 세션을 다루게 허용, `confirm` = 실행 전에 묻기, `controlled` = "AI 제어 허용"을 켠 세션(D220). `error` 는 켜져 있는데 듣지 못한 까닭(없으면 ""), `command` 는 claude CLI 등록 명령(토큰이 아직 없으면 ""), `commands` 는 AI 도구별 등록 내용(D221, behavior/mcp.md §2 — claude·gemini 는 명령 한 줄, codex 는 `config.toml` 에 넣을 세 줄. `commands.claude` = `command`. 토큰이 아직 없으면 `{}`) |
+| `mcp.configure` | `{enabled?, port?, allSessions?, control?, confirm?}` | (D219) 준 것만 바꾸고 그대로 듣기를 맞춘 뒤 `mcp.status` 와 같은 값. 포트가 1024~65535 밖이면 오류 `포트는 {min}~{max} 사이여야 합니다`. 포트를 쓸 수 없는 것은 오류가 아니다(`listening: false` + `error`). 끝나면 `mcp.state` 이벤트 |
+| `mcp.resetToken` | | (D219) 토큰을 새로 만들고 `mcp.status` 와 같은 값. 옛 토큰은 곧바로 거절된다 |
+| `mcp.share` | 세션 id, 켬(bool) | (D219) 없음. 그 세션을 AI 에 보이거나 감춘다(저장하지 않는다). 켤 때 세션이 없으면 오류. 감추면 그 세션의 "AI 제어 허용"도 꺼진다(D220). 끝나면 `mcp.state` 이벤트 |
+| `mcp.control` | 세션 id, 켬(bool) | (2026-12-08, D220, behavior/mcp.md §6.1) 없음. 그 세션에 "AI 제어 허용"을 켜거나 끈다(저장하지 않는다). 켜면 "AI 에 보이기"도 켜진다. 설정의 다루기 허용이 꺼져 있으면 오류 `설정 > AI 연결에서 "AI 가 세션을 다루게 허용"을 먼저 켜세요`, 세션이 없으면 오류. 끄면 그 세션의 "다시 묻지 않기"도 지운다. 끝나면 `mcp.state` 이벤트 |
 | `mlog.record` | `"start"` \| `"stop"` | (D188) start: 저장 대화상자 → 그 파일에 받는 모든 줄을 이어 쓰기, 결과는 경로(취소면 ""). stop: "" |
 | `mlog.saveBegin` | | (D188) 저장 대화상자 → 파일을 만들고 이어 쓰기 표(`save-N`), 취소면 null |
 | `mlog.saveChunk` | 표, 글 | (D188) 없음. 화면이 5000줄씩 만든 글(`YYYY-MM-DD HH:MM:SS.mmm  이름  글` 줄들, 줄 끝 LF)을 이어 쓴다 |
@@ -186,4 +191,15 @@
 | `mlog.dock` | `{side}` (D189) | 통합 로그 창이 본창에 붙거나 떨어질 때 |
 | `mlog.lines` | `{seq, lines: [[세션 id, 시각, 글, 종류, 이름], …]}` (D188) — 종류가 있으면 표시 줄(start·end·closed·down·up·alt·skip, 글은 화면 언어 문구) | **통합 로그 창에만**. 백엔드가 세션 출력을 읽어 만든 줄을 큐에 모아 20ms 안에(D190 — 처음 판 D188 은 본창이 150ms 마다 보낸 `mlog.push` 를 받을 때마다. `mlog.push` 는 없앴다). 처리 알림이 밀리면 버리고 다음 묶음 앞에 skip |
 | `mlog.focus` | `{sessionId}` (D188) | 통합 로그 창에서 줄을 두 번 누를 때 — 본창이 그 세션의 탭·칸을 고른다 |
+| `mcp.state` | `{enabled, listening, allSessions, shared: [세션 id], control, controlled: [세션 id]}` (D219, `control`·`controlled` 는 D220) | AI 연결의 설정이나 세션별 허용이 바뀔 때(세션을 닫아 허용이 지워질 때 포함). **토큰은 싣지 않는다** |
 | `update.available` | `{version, url, announce, store?}` | 새 버전 발견(announce 는 처음 발견했거나 수동 확인일 때 true. store 는 Microsoft Store 에서 찾았을 때만 true 로 붙는다) |
+
+### AI 연결의 질문 (2026-12-08, D220)
+
+백엔드가 `ui.request` 로 묻고 화면이 `Reply` 로 답하는 질문에 세 가지가 더해졌다(behavior/mcp.md §7). 셋 다 **시한이 있어**, 시한이 지나거나 AI 도구가 요청을 거두면 백엔드가 이벤트 **`ui.requestGone` `{requestId}`** 를 보내고 화면은 그 질문을 답하지 않고 닫는다.
+
+| kind | 필드 | 답 | 시한 |
+|---|---|---|---|
+| `mcpApprove` | `action`(`type`·`run`·`list`·`read`·`upload`·`download`·`open`·`close`), `sessionTitle`, `target`, `env`, `detail`(보낼 글·경로), `danger`, `toProgram`, `canRemember`, `rememberWord`("다시 묻지 않기"로 기억할 명령의 첫 낱말) | `{ok: bool, remember: bool}`. 닫기·거절은 `{ok:false}`. `remember` 는 `canRemember` 일 때만 뜻이 있다 | 120초 |
+| `mcpOpen` | `hostId` | `{sessionId}` 또는 `{error}`. 화면은 창을 띄우지 않고 그 서버를 새 탭으로 열어 답한다(승인은 백엔드가 `mcpApprove` 로 먼저 받았다). 백엔드는 답의 세션이 그 서버의 것일 때만 허용을 붙인다 | 20초 |
+| `mcpClose` | `sessionId` | `true`(닫음) 또는 `false`. 화면은 그 세션의 칸을 묻지 않고 닫는다 | 20초 |

@@ -85,8 +85,9 @@ describe('원본 본문과 1.2.0 주제', () => {
   const headings = (list: HelpTopic[], id: string) =>
     byId(list, id).blocks.filter((b): b is Extract<HelpBlock, { kind: 'h' }> => b.kind === 'h').map((b) => b.text);
 
-  it('항목은 32개이고, ssh-keys 는 agent 다음·serial-tools 는 serial 다음·monitor 는 log 다음·merged-log 는 monitor 다음이다', () => {
-    expect(kt).toHaveLength(32);
+  it('항목은 33개이고, ssh-keys 는 agent 다음·serial-tools 는 serial 다음·monitor 는 log 다음·merged-log 는 monitor 다음·mcp 는 merged-log 다음이다', () => {
+    expect(kt).toHaveLength(33);
+    expect(ids[ids.indexOf('merged-log') + 1]).toBe('mcp');
     expect(ids[ids.indexOf('log') + 1]).toBe('monitor');
     expect(ids[ids.indexOf('monitor') + 1]).toBe('merged-log');
     expect(et.map((x) => x.id)).toEqual(ids);

@@ -44,10 +44,10 @@ function patched(key: string): unknown[] {
 const keyBox = (name: string, keys: string) => screen.getByRole('button', { name: `${name}: ${keys}` });
 
 describe('설정 > 단축키 (D126)', () => {
-  it('구역 목록에 "입력" 다음으로 "단축키", 그다음 "출력 규칙"이 있다 (11개)', () => {
+  it('구역 목록에 "입력" 다음으로 "단축키", 그다음 "출력 규칙"이 있다 (12개)', () => {
     openSection('shortcuts');
     const names = within(screen.getByRole('navigation')).getAllByRole('button').map((b) => b.textContent);
-    expect(names).toEqual(['화면', '입력', '단축키', '출력 규칙', '파일 전송', '연결', '로그', 'git 동기화', '보안', '백업', '정보']);
+    expect(names).toEqual(['화면', '입력', '단축키', '출력 규칙', '파일 전송', '연결', '로그', 'AI 연결', 'git 동기화', '보안', '백업', '정보']);
   });
 
   it('"정보"에는 단축키 표가 없다', async () => {

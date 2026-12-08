@@ -171,6 +171,8 @@ const SHOTS = [
   { id: 'shortcuts', shot: '[role="dialog"]', open: (h) => h.ui.getState().openSettings('shortcuts') },
   { id: 'settings', shot: '[role="dialog"]', open: (h) => h.ui.getState().openSettings('appearance') },
   { id: 'log', shot: '[role="dialog"]', open: (h) => h.ui.getState().openSettings('log') },
+  // AI 연결(MCP, D219): 가짜 백엔드에서 켠 모습 — 토큰은 가짜 값(f 64자)이다.
+  { id: 'mcp', shot: '[role="dialog"]', open: async (h) => { await h.invoke('mcp.configure', [{ enabled: true }]); h.ui.getState().openSettings('ai'); } },
 ];
 
 // ── 도우미 ──────────────────────────────────────────────────────────

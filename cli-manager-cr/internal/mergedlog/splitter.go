@@ -72,6 +72,18 @@ func (pSp *LineSplitter) MarkInput() {
 	pSp.bCurHidden = false
 }
 
+// InAlt 는 지금 대체 화면(전체 화면 프로그램 — vi·top·less 등) 안인지다 (AI 연결의 세션 상태, D220).
+func (pSp *LineSplitter) InAlt() bool {
+	return pSp.bAlt
+}
+
+// EndRedraw 는 다시 그리기 구간만 끝낸다(커서 숨김도 잊는다). MarkInput 과 달리 지금 줄을 에코로 보고 빼지 않는다 —
+// 입력 에코까지 남기는 쪽(세션 출력 버퍼, internal/outbuf, D219)이 사용자 입력 때 부른다.
+func (pSp *LineSplitter) EndRedraw() {
+	pSp.bRedraw = false
+	pSp.bCurHidden = false
+}
+
 func (pSp *LineSplitter) startRedraw() {
 	pSp.iRedrawSeq++
 	pSp.bRedraw = true

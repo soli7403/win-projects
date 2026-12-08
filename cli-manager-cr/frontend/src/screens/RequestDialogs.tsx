@@ -1,6 +1,6 @@
 // 인증·확인 요청 대화상자. 근거: spec/ui/dialogs.md §4.1~§4.3. 닫기(X·Esc·바깥)는 취소로 본다.
-import { useState, type FormEvent } from 'react';
-import { FileCheck2, History, KeyRound, ShieldAlert, ShieldQuestion, User } from 'lucide-react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { Bot, FileCheck2, History, KeyRound, ShieldAlert, ShieldQuestion, User } from 'lucide-react';
 import { useRequests, type UiRequest } from '../state/requests';
 import { useApp } from '../state/app';
 import { Modal } from '../ui/Modal';
@@ -15,8 +15,8 @@ export function RequestDialogs() {
   const first = useRequests((s) => s.queue[0]);
   const answer = useRequests((s) => s.answer);
   if (!first) return null;
-  // 호스트 키 요청의 취소는 거부(false), 나머지는 입력 없음(null).
-  const cancel = () => answer(first.kind === 'hostkey' ? false : null);
+  // 호스트 키 요청의 취소는 거부(false), AI 승인 질문의 취소는 거절, 나머지는 입력 없음(null).
+  const cancel = () => answer(first.kind === 'hostkey' ? false : first.kind === 'mcpApprove' ? { ok: false, remember: false } : null);
   return <RequestView key={first.requestId} req={first} onAnswer={answer} onCancel={cancel} />;
 }
 
@@ -27,6 +27,7 @@ function RequestView({ req, onAnswer, onCancel }: { req: UiRequest; onAnswer: An
     case 'keyboard': return <KeyboardView req={req} onAnswer={onAnswer} onCancel={onCancel} />;
     case 'resume':
     case 'verify': return <ResumeView req={req} onAnswer={onAnswer} onCancel={onCancel} />;
+    case 'mcpApprove': return <McpApproveView req={req} onAnswer={onAnswer} onCancel={onCancel} />;
     default: return <SingleView req={req} onAnswer={onAnswer} onCancel={onCancel} />;
   }
 }
@@ -115,6 +116,62 @@ function ResumeView({ req, onAnswer, onCancel }: { req: Extract<UiRequest, { kin
           <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
             <input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} />
             {t('resume.all')}
+          </label>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
+/**
+ * AI 연결(MCP)의 승인 질문(D220, spec/behavior/mcp.md §7). AI 도구가 세션에 입력·실행·파일 전송·열기·닫기를 하려 할 때 뜬다.
+ * 기본 초점은 [거절]에 둔다 — 터미널에 치던 Enter 가 승인으로 새지 않게. 바깥을 눌러도 닫히지 않는다.
+ * 답은 {ok, remember}. 닫기(X·Esc)는 거절.
+ */
+/** 승인 창이 뜬 뒤 [허용]이 켜지기까지(ms). */
+export const MCP_APPROVE_ARM_MS = 800;
+/** 이보다 긴 글이면 "끝까지 확인하세요"를 보인다(글자 수). */
+const MCP_APPROVE_LONG = 200;
+
+function McpApproveView({ req, onAnswer, onCancel }: { req: Extract<UiRequest, { kind: 'mcpApprove' }>; onAnswer: Answer; onCancel: () => void }) {
+  const [remember, setRemember] = useState(false);
+  // 창이 뜬 직후에는 [허용]을 잠근다 — 앞 창을 누르던 손이 새로 뜬 요청을 허용하지 않게.
+  const [armed, setArmed] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setArmed(true), MCP_APPROVE_ARM_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  const waiting = useRequests((s) => s.queue.filter((r) => r.kind === 'mcpApprove').length - 1);
+  const answerFor = useRequests((s) => s.answerFor);
+  void onAnswer;
+  const reply = (ok: boolean) => answerFor(req.requestId, { ok, remember: ok && req.canRemember && remember });
+  const bodies = { type: 'mcp.approve.type', run: 'mcp.approve.run', list: 'mcp.approve.list', read: 'mcp.approve.read', upload: 'mcp.approve.upload', download: 'mcp.approve.download', open: 'mcp.approve.open', close: 'mcp.approve.close' } as const;
+  const body = bodies[req.action as keyof typeof bodies] ?? bodies.run;
+  const prod = req.env === 'prod';
+  const warn = prod || req.danger;
+  return (
+    <Modal title={t('mcp.approve.title')} icon={warn ? ShieldAlert : Bot} iconColor={warn ? 'var(--danger)' : 'var(--accent)'} size="sm" onClose={onCancel} dismissOnOverlay={false}
+      foot={
+        <>
+          <button className="btn" autoFocus data-testid="mcp-deny" onClick={() => reply(false)}>{t('mcp.approve.deny')}</button>
+          <button className={warn ? 'btn danger' : 'btn primary'} data-testid="mcp-allow" disabled={!armed} onClick={() => reply(true)}>{t('mcp.approve.allow')}</button>
+        </>
+      }>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }} data-testid="mcp-approve">
+        <div style={{ lineHeight: 1.7 }}>{t(body)}</div>
+        <div className="faint selectable">
+          {req.sessionTitle ? `[${req.sessionTitle}] ` : ''}{req.target}{req.env && req.env !== 'none' ? ` · ${req.env}` : ''}
+        </div>
+        {req.detail && <div className="detail-box selectable" data-testid="mcp-approve-detail" style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-all', maxHeight: 180, overflow: 'auto' }}>{req.detail}</div>}
+        {req.detail.length > MCP_APPROVE_LONG && <div className="notice info" role="note" data-testid="mcp-approve-long">{t('mcp.approve.long', { n: req.detail.length })}</div>}
+        {waiting > 0 && <div className="faint" data-testid="mcp-approve-waiting">{t('mcp.approve.waiting', { n: waiting })}</div>}
+        {prod && <div className="notice danger" role="note" data-testid="mcp-approve-prod">{t('mcp.approve.prod')}</div>}
+        {req.danger && <div className="notice danger" role="note" data-testid="mcp-approve-danger">{t('mcp.approve.danger')}</div>}
+        {req.toProgram && <div className="notice info" role="note" data-testid="mcp-approve-program">{t('mcp.approve.toProgram')}</div>}
+        {req.canRemember && (
+          <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <input type="checkbox" data-testid="mcp-remember" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
+            {t('mcp.approve.remember', { word: req.rememberWord ?? '' })}
           </label>
         )}
       </div>

@@ -47,6 +47,9 @@ func (pSession *Session) Input(szText string) {
 	}
 }
 
+// Encoding 은 이 세션의 글자 인코딩 이름이다(서버 설정 encoding).
+func (pSession *Session) Encoding() string { return pSession.cfg.Encoding }
+
 // Resize 는 터미널 크기를 기억하고, 연결이 있으면 프로토콜에 알린다.
 func (pSession *Session) Resize(iCols int, iRows int) {
 	if iCols < 2 || iRows < 2 {
@@ -201,6 +204,22 @@ func (pSession *Session) SetLogAnsi(bEnabled bool) {
 	if pLogger != nil {
 		pLogger.SetAnsi(bEnabled)
 	}
+}
+
+// LogPath 는 이 세션이 지금 쓰고 있는 로그 파일의 절대 경로다. 로그를 쓰지 않으면 빈 글자 (AI 연결의 session_log_path, D219).
+func (pSession *Session) LogPath() string {
+	pSession.mtxData.Lock()
+	pLogger := pSession.logger
+	pSession.mtxData.Unlock()
+	if pLogger == nil {
+		return ""
+	}
+	return pLogger.Path()
+}
+
+// Transferring 은 지금 ZMODEM·XMODEM 파일 전송 중인지다 — 그동안은 입력을 서버에 보내지 않는다 (AI 연결의 입력 도구가 미리 본다, D220).
+func (pSession *Session) Transferring() bool {
+	return pSession.xm.Load() != nil || pSession.zActive.Load()
 }
 
 // AckOutput 은 프런트가 출력 묶음 iCount 개를 처리했음을 반영한다 (spec/ipc.md session.ack).
