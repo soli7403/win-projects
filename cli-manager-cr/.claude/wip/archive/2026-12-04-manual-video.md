@@ -1,6 +1,6 @@
 # 매뉴얼 그림 가상 데이터로 다시 찍기 + 유튜브 사용법 영상
 
-**Status**: in-progress
+**Status**: done
 **Started**: 2026-12-04
 **Last update**: 2026-12-06
 **Active agent**: main
@@ -26,9 +26,9 @@
 - [x] 2-1. 찍다 찾은 결함 수정: `SftpPanel.tsx` 세션이 목록에서 빠진 순간 `info!.protocol` 로 화면 전체 오류 → "연결 기다리는 중"
 - [x] 3. 영상 도구 `frontend/scripts/video/`: `record.mjs`(npm run video -- <회차> --lang ko|en [--rate n]) · `tts.ps1` · `scenes/ep0.mjs` · 자막 띠·커서·단축키 표시층 · 썸네일(영상 장면 + 제목) · 자막/챕터 사본을 `docs/video/` 로 (D196)
 - [x] 4. 0회(소개) 시범 영상 — Gemini `Kore` ko 1:17 · en 1:12. 사용자 "마음에 들었어. 모두 만들어줘." (2026-12-05)
-- [~] 5. 1~7회 — 대본 `scenes/ep1~7.mjs` 모두 작성·Windows 음성 시험 녹화 통과. Gemini 완성: ep1~3 ko·en, ep4 ko·en, ep5 ko, ep6 ko. **남음: ep5 en, ep6 en, ep7 ko·en (요청 4회, 2026-12-06 17시 KST 이후)**
+- [x] 5. 1~7회 — 대본 `scenes/ep1~7.mjs` 모두 작성·Windows 음성 시험 녹화 통과. Gemini 완성: 0~7회 ko·en 모두(2026-12-06 17시 뒤 ep5 en·ep6 en·ep7 ko·en)
   - 2026-12-06: 일괄 소리 자르기를 "문단 길이가 글자 몫에 맞는지"로 바꿈(배율 여러 시작점에서 맞춤). 받아쓰기로 확인하니 옛 방식이 **ep2 ko·ep4 ko 에서 한 문장을 다음 장면 소리로 넘겼었다** → 받아 둔 소리로 다시 자르고 다시 녹화(요청 없음). 통합 로그 표시 줄 `— X 모으기 시작 —` 이 영어 화면에도 한국어로 나오던 것 → 가짜 백엔드가 `be.mlog.mark.*` 문구를 쓰게 고치고 ep0 en·ep4 en 다시 녹화
-- [~] 6. `docs/video/` 유튜브 자료 — ep0~3 `ep<N>.md` 완성. ep4~7 은 두 언어 영상 뒤 `node scripts/video/ytdoc.mjs ep4 ep5 ep6 ep7`
+- [x] 6. `docs/video/` 유튜브 자료 — ep0~7 `ep<N>.md` 모두 완성(ep4~7 은 `ytdoc`)
 
 ---
 
@@ -64,6 +64,8 @@
 ---
 
 ## Resume hint
+
+- (끝남 2026-12-06) 유튜브 업로드·공개는 사용자. 대기 작업이 둘 겹쳐 같은 회차를 동시에 녹화하면 작업 폴더가 섞인다 — 다시 녹화해 해결.
 
 - **다음**: 17시(KST) 이후 Gemini 한도가 다시 채워지면 ep5 en, ep6 en, ep7 ko·en 만 남음(아래 명령의 회차만 바꿈). 옛 안내:
   `export GEMINI_API_KEY="$(powershell -NoProfile -Command "[Environment]::GetEnvironmentVariable('GEMINI_API_KEY','User')" | tr -d '
