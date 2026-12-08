@@ -173,6 +173,17 @@ describe('키 파일 이름 표시 (D168)', () => {
     expect(t.calls.some((c) => c.channel === 'cred.save')).toBe(false);
   });
 
+  it('저장된 계정 사용: 그 계정을 쓰는 서버가 이 서버 하나여도 다시 열면 "저장된 계정 사용"으로 연다 (D215)', async () => {
+    const shared: CredMeta = { id: 'c-rsa', name: 'samsung rsa-4096', kind: 'key', username: '', updatedAt: 1 };
+    const t = await open([host('h1', { credentialId: 'c-rsa' })], [shared], 'h1');
+    await waitFor(() => expect(screen.getByRole('button', { name: '저장된 계정 사용' }).getAttribute('aria-pressed')).toBe('true'));
+    expect(screen.getAllByRole('combobox').some((s) => (s as HTMLSelectElement).value === 'c-rsa')).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: '저장' }));
+    await waitFor(() => expect(t.calls.some((c) => c.channel === 'store.patch')).toBe(true));
+    expect(t.getStore().hosts.find((h) => h.id === 'h1')?.credentialId).toBe('c-rsa');
+    expect(t.calls.some((c) => c.channel === 'cred.save')).toBe(false);
+  });
+
   it('저장된 계정 사용: 이름을 모르면 ~/.ssh 에서 찾고, 그래도 없으면 기록 방법을 안내한다 (D170)', async () => {
     const shared: CredMeta = { id: 'c-shared', name: '배포 키', kind: 'key', username: 'deploy', updatedAt: 1 };
     const two = [host('h1', { credentialId: 'c-shared' }), host('h2', { alias: 'web2', credentialId: 'c-shared' })];

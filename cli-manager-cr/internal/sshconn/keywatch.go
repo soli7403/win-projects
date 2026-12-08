@@ -38,6 +38,8 @@ type keyWatch struct {
 	// bAccepted 는 서버가 키를 받아 서명을 요청했는지다.
 	bAccepted bool
 	bNoticed  bool
+	// slOffered 는 서버에 보낸 공개 키다(같은 키는 한 번). 거부 안내·로그인 뒤 원인 진단에 쓴다 (D216).
+	slOffered []ssh.PublicKey
 }
 
 func newKeyWatch(tgt *Target, bAgent bool) *keyWatch {
@@ -55,6 +57,9 @@ func (pWatch *keyWatch) signers(fnLoad func() ([]ssh.Signer, error)) func() ([]s
 		pWatch.mtxData.Lock()
 		pWatch.bTried = true
 		pWatch.iOffered += len(slSigners)
+		for _, signer := range slSigners {
+			pWatch.addOfferedLocked(signer.PublicKey())
+		}
 		pWatch.mtxData.Unlock()
 		slWatched := make([]ssh.Signer, len(slSigners))
 		for iIdx, signer := range slSigners {
@@ -62,6 +67,30 @@ func (pWatch *keyWatch) signers(fnLoad func() ([]ssh.Signer, error)) func() ([]s
 		}
 		return slWatched, errLoad
 	}
+}
+
+// addOfferedLocked 는 보낸 공개 키를 남긴다(같은 키는 한 번). mtxData 를 잡은 채로 부른다.
+func (pWatch *keyWatch) addOfferedLocked(pub ssh.PublicKey) {
+	if pub == nil {
+		return
+	}
+	szFp := ssh.FingerprintSHA256(pub)
+	for _, prev := range pWatch.slOffered {
+		if ssh.FingerprintSHA256(prev) == szFp {
+			return
+		}
+	}
+	pWatch.slOffered = append(pWatch.slOffered, pub)
+}
+
+// rejectedKeys 는 서버가 받지 않은 키들이다 — 까닭이 "거부"일 때만, 아니면 nil (로그인 뒤 원인 진단용, D216).
+func (pWatch *keyWatch) rejectedKeys() []ssh.PublicKey {
+	if pWatch.kind() != g_cszKeyReasonRejected {
+		return nil
+	}
+	pWatch.mtxData.Lock()
+	defer pWatch.mtxData.Unlock()
+	return append([]ssh.PublicKey(nil), pWatch.slOffered...)
 }
 
 // unreadable 은 개인 키를 읽지 못했음을 남긴다.
@@ -106,7 +135,10 @@ func (pWatch *keyWatch) kind() string {
 func (pWatch *keyWatch) reason() string {
 	switch pWatch.kind() {
 	case g_cszKeyReasonRejected:
-		return i18n.T("be.ssh.keyRejected")
+		pWatch.mtxData.Lock()
+		szKeys := DescribeKeys(pWatch.slOffered)
+		pWatch.mtxData.Unlock()
+		return i18n.T("be.ssh.keyRejected", "keys", szKeys)
 	case g_cszKeyReasonNotAllowed:
 		return i18n.T("be.ssh.keyNotAllowed")
 	case g_cszKeyReasonMissing:

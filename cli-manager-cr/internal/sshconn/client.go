@@ -21,16 +21,18 @@ var ErrNoUsername = i18n.NewError("be.ssh.noUser")
 
 // Conn 은 대상 서버까지의 SSH 연결이다. 점프 호스트가 있으면 Hops 에 그 연결들을 가진다.
 type Conn struct {
-	Client     *ssh.Client
-	Hops       []*ssh.Client
-	Username   string
-	Asked      askedSecret // 대상 서버의 비밀번호 입력 결과 (인증 성공 후 저장 판단에 쓴다)
-	mtxSftp    sync.Mutex
-	sftpClient *sftp.Client
-	chClosed   chan struct{} // Close 때 닫힌다 (keepalive 루프 종료용)
-	onceClose  sync.Once
-	onceAgent  sync.Once // 에이전트 전달 채널 처리기는 연결마다 한 번만 등록한다 (D111)
-	errAgent   error     // onceAgent 의 결과
+	Client   *ssh.Client
+	Hops     []*ssh.Client
+	Username string
+	Asked    askedSecret // 대상 서버의 비밀번호 입력 결과 (인증 성공 후 저장 판단에 쓴다)
+	// RejectedKeys 는 서버가 받지 않아 비밀번호로 넘어간 키들이다 — 그렇게 로그인했을 때만 (로그인 뒤 원인 진단, D216).
+	RejectedKeys []ssh.PublicKey
+	mtxSftp      sync.Mutex
+	sftpClient   *sftp.Client
+	chClosed     chan struct{} // Close 때 닫힌다 (keepalive 루프 종료용)
+	onceClose    sync.Once
+	onceAgent    sync.Once // 에이전트 전달 채널 처리기는 연결마다 한 번만 등록한다 (D111)
+	errAgent     error     // onceAgent 의 결과
 }
 
 // Close 는 대상과 모든 점프 연결을 닫는다 (protocols.md §2.4). 두 번 불러도 안전하다.
@@ -107,7 +109,7 @@ func Connect(tgt *Target, store HostKeyStore, prompt Prompter, notice func(strin
 	client, errHandshake := handshake(conn, addr, config)
 	if errHandshake == nil {
 		rememberWorking(tgt, szUsername, asked)
-		return &Conn{Client: client, Hops: hops, Username: szUsername, Asked: *asked, chClosed: make(chan struct{})}, nil
+		return &Conn{Client: client, Hops: hops, Username: szUsername, Asked: *asked, RejectedKeys: pWatch.rejectedKeys(), chClosed: make(chan struct{})}, nil
 	}
 	if !isAuthFailure(errHandshake) {
 		_ = conn.Close()
@@ -136,7 +138,7 @@ func Connect(tgt *Target, store HostKeyStore, prompt Prompter, notice func(strin
 		client, errPw := handshake(nextConn, addr, cfgPw)
 		if errPw == nil {
 			rememberWorking(tgt, szUsername, asked)
-			return &Conn{Client: client, Hops: hops, Username: szUsername, Asked: *asked, chClosed: make(chan struct{})}, nil
+			return &Conn{Client: client, Hops: hops, Username: szUsername, Asked: *asked, RejectedKeys: pWatch.rejectedKeys(), chClosed: make(chan struct{})}, nil
 		}
 		if !isAuthFailure(errPw) {
 			closeHops(hops)

@@ -96,6 +96,10 @@ func (pService *Service) sshDialer(record hostRecord) (session.Dialer, func()) {
 		if allowSave {
 			pService.afterSshLogin(record, conn, notify)
 		}
+		// 키가 거부돼 비밀번호로 들어왔으면 서버에서 원인을 찾아 해결 방법과 함께 알린다(D216). 셸보다 먼저 — 서버 출력과 섞이지 않게.
+		if szDiag := conn.DiagnoseRejectedKeys(); szDiag != "" {
+			notify(szDiag)
+		}
 		shell, errShell := sshconn.OpenShellWith(conn, record.M_szTermType, 120, 32,
 			sshconn.ShellOptions{AgentForward: record.M_bAgentForward, Notice: notify})
 		if errShell != nil {

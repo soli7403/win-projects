@@ -165,7 +165,8 @@ export function HostEditor({ hostId, groupId }: Props) {
   const tmuxCardShown = isSsh || (isLocal && (!isWindows || isWslShell(localShell)));
   const tmuxOn = keepSession ?? (isNew && isLocal && tmuxAvail);
 
-  // 공유 계정 시작 규칙(§1.2): 계정 이름이 별칭과 다르고 같은 계정을 쓰는 서버가 2개 이상.
+  // 공유 계정 시작 규칙(§1.2, D215): 계정 이름이 별칭과 다르면 "저장된 계정 사용"으로 연다.
+  // 이 서버 전용 계정은 별칭을 이름으로 만들어지므로, 쓰는 서버가 하나뿐인 공유 계정도 공유로 본다.
   useEffect(() => {
     const b = getBackend();
     void b.invoke<CredMeta[]>('cred.list').then((list) => {
@@ -173,8 +174,7 @@ export function HostEditor({ hostId, groupId }: Props) {
       if (!modeDecided.current && original?.credentialId) {
         modeDecided.current = true;
         const cred = (list ?? []).find((c) => c.id === original.credentialId);
-        const users = hosts.filter((h) => h.credentialId === original.credentialId).length;
-        if (cred && cred.name !== original.alias && users >= 2) {
+        if (cred && cred.name !== original.alias) {
           setAccountMode('shared');
           setSharedCredId(original.credentialId);
         }

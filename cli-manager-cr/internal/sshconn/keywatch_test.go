@@ -120,16 +120,23 @@ func onlyReason(t *testing.T, prompt *fakePrompt, szWant string) {
 
 // 키를 보냈는데 서버가 받지 않음(공개 키 미등록) → 비밀번호 창에 "키 로그인 실패 + 제목 표시줄 우클릭으로 등록" 안내.
 func TestKeyRejectedReasonInPasswordDialog(t *testing.T) {
-	bKey, _ := newEd25519(t)
+	bKey, pub := newEd25519(t)
 	_, other := newEd25519(t)
 	pSrv := &keyServer{allowed: []ssh.PublicKey{other}}
-	_, errConnect, slNotices, prompt := connectKey(t, keyTarget(pSrv.start(t), bKey, "key"))
+	conn, errConnect, slNotices, prompt := connectKey(t, keyTarget(pSrv.start(t), bKey, "key"))
 	if errConnect != nil {
 		t.Fatal(errConnect)
 	}
-	onlyReason(t, prompt, i18n.T("be.ssh.keyRejected"))
+	onlyReason(t, prompt, i18n.T("be.ssh.keyRejected", "keys", DescribeKey(pub)))
 	if !strings.Contains(prompt.reasons[0], "공개 키를 이 서버에 등록") || !strings.Contains(prompt.reasons[0], "제목 표시줄") {
 		t.Fatalf("등록 방법(제목 표시줄 우클릭)이 있어야 함: %s", prompt.reasons[0])
+	}
+	// 보낸 키(종류·지문)를 알리고, 로그인 뒤 진단할 수 있게 거부된 키를 연결에 남긴다 (D216).
+	if !strings.Contains(prompt.reasons[0], "ED25519 "+ssh.FingerprintSHA256(pub)) {
+		t.Fatalf("보낸 키의 종류·지문이 있어야 함: %s", prompt.reasons[0])
+	}
+	if len(conn.RejectedKeys) != 1 || ssh.FingerprintSHA256(conn.RejectedKeys[0]) != ssh.FingerprintSHA256(pub) {
+		t.Fatalf("거부된 키 = %v", conn.RejectedKeys)
 	}
 	if pSrv.iKeyQueries == 0 {
 		t.Fatal("키를 서버에 보내지 않았음")
@@ -143,13 +150,13 @@ func TestKeyRejectedReasonInPasswordDialog(t *testing.T) {
 
 // 인증 방식이 password 라도 계정에 키가 있으면 키를 먼저 쓰므로 같은 안내가 나온다.
 func TestKeyRejectedWithPasswordAuthType(t *testing.T) {
-	bKey, _ := newEd25519(t)
+	bKey, pub := newEd25519(t)
 	pSrv := &keyServer{}
 	_, errConnect, _, prompt := connectKey(t, keyTarget(pSrv.start(t), bKey, "password"))
 	if errConnect != nil {
 		t.Fatal(errConnect)
 	}
-	onlyReason(t, prompt, i18n.T("be.ssh.keyRejected"))
+	onlyReason(t, prompt, i18n.T("be.ssh.keyRejected", "keys", DescribeKey(pub)))
 }
 
 // 서버가 키 방식을 받지 않음 → 등록 안내 없이 "이 서버는 키 로그인을 받지 않습니다".
@@ -203,9 +210,12 @@ func TestKeyPartialReason(t *testing.T) {
 func TestKeyAcceptedNoQuestion(t *testing.T) {
 	bKey, pub := newEd25519(t)
 	pSrv := &keyServer{allowed: []ssh.PublicKey{pub}}
-	_, errConnect, _, prompt := connectKey(t, keyTarget(pSrv.start(t), bKey, "key"))
+	conn, errConnect, _, prompt := connectKey(t, keyTarget(pSrv.start(t), bKey, "key"))
 	if errConnect != nil || prompt.asked != 0 {
 		t.Fatalf("키로 바로 들어가야 함: %v, 물은 횟수 %d", errConnect, prompt.asked)
+	}
+	if conn.RejectedKeys != nil || conn.DiagnoseRejectedKeys() != "" {
+		t.Fatalf("키로 들어오면 진단하지 않는다: %v", conn.RejectedKeys)
 	}
 }
 
@@ -221,15 +231,18 @@ func TestPasswordOnlyHasNoReason(t *testing.T) {
 
 // 저장된 비밀번호로 넘어가면 창이 뜨지 않으므로 터미널에 한 줄 남긴다.
 func TestSavedPasswordFallbackNotice(t *testing.T) {
-	bKey, _ := newEd25519(t)
+	bKey, pub := newEd25519(t)
 	pSrv := &keyServer{}
 	tgt := keyTarget(pSrv.start(t), bKey, "key")
 	tgt.Password = g_szPass
-	_, errConnect, slNotices, prompt := connectKey(t, tgt)
+	conn, errConnect, slNotices, prompt := connectKey(t, tgt)
 	if errConnect != nil || prompt.asked != 0 {
 		t.Fatalf("저장된 비밀번호로 들어가야 함: %v, 물은 횟수 %d", errConnect, prompt.asked)
 	}
-	szWant := i18n.T("be.ssh.keyFallback", "name", "web-1", "reason", i18n.T("be.ssh.keyRejected"))
+	if len(conn.RejectedKeys) != 1 {
+		t.Fatalf("저장된 비밀번호로 넘어가도 거부된 키를 남긴다(D216): %v", conn.RejectedKeys)
+	}
+	szWant := i18n.T("be.ssh.keyFallback", "name", "web-1", "reason", i18n.T("be.ssh.keyRejected", "keys", DescribeKey(pub)))
 	iFound := 0
 	for _, szLine := range slNotices {
 		if szLine == szWant {
