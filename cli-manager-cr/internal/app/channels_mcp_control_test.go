@@ -108,7 +108,7 @@ func mcpControlSetup(t *testing.T) (*Service, *mcpAsk, mcpStatus) {
 	pAsk.pService = pService
 	pAsk.mtxData.Unlock()
 	status := mcpInvoke(t, pService, "mcp.configure", fmt.Sprintf(`[{"enabled":true,"control":true,"port":%d}]`, freePort(t)))
-	if !status.M_bListening || !status.M_bControl || !status.M_bConfirm {
+	if !status.M_bListening || !status.M_bControl {
 		t.Fatalf("상태 = %+v", status)
 	}
 	return pService, pAsk, status
@@ -140,7 +140,7 @@ func TestMcpControlSettings(t *testing.T) {
 	}
 	defer pService.Close()
 	status := mcpInvoke(t, pService, "mcp.configure", fmt.Sprintf(`[{"enabled":true,"port":%d}]`, freePort(t)))
-	if status.M_bControl || !status.M_bConfirm || len(status.M_slControlled) != 0 {
+	if status.M_bControl || len(status.M_slControlled) != 0 {
 		t.Fatalf("처음 상태 = %+v", status)
 	}
 	infoA, _ := mcpOpenShell(t, pService, session.Info{M_szTitle: "a", M_szProtocol: "ssh", M_szEnv: "dev"})
@@ -148,12 +148,12 @@ func TestMcpControlSettings(t *testing.T) {
 	if _, errCtl := pService.Router().Invoke("mcp.control", szOn); errCtl == nil {
 		t.Fatal("설정에서 제어를 켜지 않았는데 세션에 허용됐다")
 	}
-	status = mcpInvoke(t, pService, "mcp.configure", `[{"control":true,"confirm":false}]`)
-	if !status.M_bControl || status.M_bConfirm {
+	status = mcpInvoke(t, pService, "mcp.configure", `[{"control":true}]`)
+	if !status.M_bControl {
 		t.Fatalf("켠 뒤 상태 = %+v", status)
 	}
 	bFile, _ := os.ReadFile(filepath.Join(szDir, g_cszMcpFile))
-	if !strings.Contains(string(bFile), `"control": true`) || !strings.Contains(string(bFile), `"noConfirm": true`) {
+	if !strings.Contains(string(bFile), `"control": true`) || strings.Contains(string(bFile), `noConfirm`) {
 		t.Fatalf("mcp.json = %s", bFile)
 	}
 	if _, errCtl := pService.Router().Invoke("mcp.control", `["no-such-session",true]`); errCtl == nil {
@@ -270,8 +270,8 @@ func TestMcpControlRunAndApprove(t *testing.T) {
 	if len(slAsked) != 4 || slAsked[2]["env"] != "prod" || slAsked[2]["canRemember"] != false || slAsked[3]["sessionTitle"] != "prod01" {
 		t.Fatalf("운영 환경 물음 = %v", slAsked)
 	}
-	// "실행 전에 묻기"를 꺼도 운영 환경·위험 명령은 묻는다. 그 밖은 묻지 않는다.
-	mcpInvoke(t, pService, "mcp.configure", `[{"confirm":false}]`)
+	// 수준이 auto(위험한 것만 묻기)여도 운영 환경·위험 명령은 묻는다. 그 밖은 묻지 않는다 (D229).
+	mcpInvoke(t, pService, "mcp.configure", `[{"envLevels":{"dev":"auto","prod":"auto"}}]`)
 	if _, errCtl := pService.Router().Invoke("mcp.control", fmt.Sprintf(`[%q,false]`, infoDev.M_szId)); errCtl != nil {
 		t.Fatal(errCtl)
 	}
@@ -294,7 +294,9 @@ func TestMcpControlRunAndApprove(t *testing.T) {
 		t.Fatalf("운영 환경·위험 명령을 묻지 않았다: %d", len(pAsk.asked()))
 	}
 	// 답이 없으면 시한 뒤에 그만두고 화면에 질문이 없어졌다고 알린다
-	mcpInvoke(t, pService, "mcp.configure", `[{"confirm":true}]`)
+	if _, errLv := pService.Router().Invoke("mcp.control", fmt.Sprintf(`[%q,true,"ask"]`, infoDev.M_szId)); errLv != nil {
+		t.Fatal(errLv)
+	}
 	durOld := g_durMcpApproveWait
 	g_durMcpApproveWait = 150 * time.Millisecond
 	defer func() { g_durMcpApproveWait = durOld }()
@@ -411,7 +413,7 @@ func TestMcpControlFiles(t *testing.T) {
 // 세션 열기는 언제나 묻고, 화면이 연 세션이 그 서버의 것일 때만 허용 표시를 한다. 닫기는 화면이 닫는다.
 func TestMcpControlOpenAndClose(t *testing.T) {
 	pService, pAsk, status := mcpControlSetup(t)
-	mcpInvoke(t, pService, "mcp.configure", `[{"confirm":false}]`) // 묻기를 꺼도 열기는 묻는다
+	mcpInvoke(t, pService, "mcp.configure", `[{"envLevels":{"dev":"auto","none":"auto","prod":"auto"}}]`) // 수준이 auto 여도 열기는 묻는다
 	if _, errPatch := pService.Router().Invoke("store.patch", `[{"hosts":[{"id":"h1","alias":"build01","protocol":"ssh","host":"10.1.1.1","port":22,"username":"ci","env":"dev"}]}]`); errPatch != nil {
 		t.Fatal(errPatch)
 	}
@@ -915,8 +917,10 @@ func TestMcpApproveRedTeam3(t *testing.T) {
 	if len(slAsked) != 2 || slAsked[1]["canRemember"] != false {
 		t.Fatalf("감싸는 낱말 물음 = %v", slAsked)
 	}
-	// 묻기를 끄면 단순한 명령은 묻지 않지만, 돌려 쓴 명령은 묻는다
-	mcpInvoke(t, pService, "mcp.configure", `[{"confirm":false}]`)
+	// 수준이 auto 면 단순한 명령은 묻지 않지만, 돌려 쓴 명령은 묻는다
+	if _, errLv := pService.Router().Invoke("mcp.control", fmt.Sprintf(`[%q,true,"auto"]`, infoDev.M_szId)); errLv != nil {
+		t.Fatal(errLv)
+	}
 	if szText, bErr := mcpCall(t, pClient, "run_command", map[string]any{"session": "dev01", "command": "uptime", "quiet_sec": 1}); bErr {
 		t.Fatal(szText)
 	}

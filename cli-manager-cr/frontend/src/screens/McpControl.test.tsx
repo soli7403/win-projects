@@ -46,27 +46,22 @@ function approval(over: Partial<Extract<UiRequest, { kind: 'mcpApprove' }>> = {}
 }
 
 describe('설정 > AI 연결 — 다루기 (D220)', () => {
-  it('"AI 가 세션을 다루게 허용"은 기본 꺼짐, "실행 전에 묻기"는 기본 켜짐이고 제어를 켜야 바꿀 수 있다', async () => {
+  it('"AI 가 세션을 다루게 허용"은 기본 꺼짐이고, 묻기는 설정 토글이 아니라 제어 수준이 정한다 (D229)', async () => {
     useUi.setState({ settings: { open: true, section: 'ai' } });
     render(<Settings />);
     const control = await screen.findByRole('switch', { name: 'AI 가 세션을 다루게 허용' });
-    const confirm = screen.getByRole('switch', { name: '실행 전에 묻기' });
     expect(control.getAttribute('aria-checked')).toBe('false');
-    expect(confirm.getAttribute('aria-checked')).toBe('true');
+    expect(screen.queryByRole('switch', { name: '실행 전에 묻기' })).toBeNull();
     // AI 연결이 꺼져 있으면 누를 수 없다
     fireEvent.click(control);
     expect(useMcp.getState().control).toBe(false);
 
     fireEvent.click(screen.getByRole('switch', { name: 'AI 연결 사용' }));
     await waitFor(() => expect(useMcp.getState().listening).toBe(true));
-    // 제어가 꺼져 있으면 "실행 전에 묻기"는 누를 수 없다
-    fireEvent.click(screen.getByRole('switch', { name: '실행 전에 묻기' }));
-    expect((await backend.invoke<{ confirm: boolean }>('mcp.status')).confirm).toBe(true);
-
     fireEvent.click(screen.getByRole('switch', { name: 'AI 가 세션을 다루게 허용' }));
     await waitFor(() => expect(useMcp.getState().control).toBe(true));
-    fireEvent.click(screen.getByRole('switch', { name: '실행 전에 묻기' }));
-    await waitFor(async () => expect((await backend.invoke<{ confirm: boolean }>('mcp.status')).confirm).toBe(false));
+    // 환경별 기본 수준에 "위험한 것만 묻고 실행"이 있다
+    await waitFor(() => expect(screen.getAllByRole('option', { name: '위험한 것만 묻고 실행' }).length).toBeGreaterThan(0));
   });
 });
 

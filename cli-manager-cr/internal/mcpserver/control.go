@@ -71,7 +71,24 @@ const (
 	G_cszActionDownload = "download"
 	G_cszActionOpen     = "open"
 	G_cszActionClose    = "close"
+	// G_cszActionInterrupt 는 Ctrl+C 보내기(interrupt)다 — 운영 환경 세션에서만 묻는다 (D223).
+	G_cszActionInterrupt = "interrupt"
+	// G_cszActionTransfer 는 세션에서 다른 세션으로 파일 보내기(sftp_transfer)다 — 언제나 묻는다 (D228).
+	G_cszActionTransfer = "transfer"
 )
+
+// 세션의 AI 제어 수준 (D226). 사용자가 세션마다 고른다. 빈 글자는 제어를 허용하지 않은 세션이다.
+const (
+	G_cszLevelType  = "type"  // 입력 줄에 쓰기만 — Enter 는 사용자가 누른다. 실행·파일·닫기는 거절한다.
+	G_cszLevelAsk   = "ask"   // 묻고 실행 — 실행·입력·파일 읽기·전송·닫기를 언제나 묻는다("다시 묻지 않기"로 믿은 명령만 뺀다).
+	G_cszLevelQuery = "query" // ask 와 같되, 조회 명령(ls·tail·grep·df 등)은 묻지 않고 실행한다.
+	G_cszLevelAuto  = "auto"  // 위험한 것만 묻기 — 운영 환경·위험 명령·열기·세션 간 전송만 묻는다(D229. 전의 "실행 전에 묻기" 끔).
+)
+
+// ValidLevel 은 제어 수준 값이 맞는지다.
+func ValidLevel(szLevel string) bool {
+	return szLevel == G_cszLevelType || szLevel == G_cszLevelAsk || szLevel == G_cszLevelQuery || szLevel == G_cszLevelAuto
+}
 
 // Approval 은 사용자에게 승인을 묻는 일 하나다.
 type Approval struct {
@@ -85,15 +102,21 @@ type Approval struct {
 	M_bToProgram  bool   // 셸이 아니라 앞에서 도는 프로그램에 보내는 줄이다
 	M_bNoRemember bool   // "다시 묻지 않기"를 쓰지 않는다(셸 특수 문자가 든 명령 — 위험 판정을 피해 갈 수 있다)
 	M_bObscured   bool   // 낱말을 돌려 쓸 수 있는 글자(따옴표·역슬래시·`$`·글롭 등)가 들었다 — "실행 전에 묻기"가 꺼져 있어도 묻는다
+	M_bExitMark   bool   // 명령 끝에 종료 코드 표식(echo)이 붙는다 — 승인 창에 알린다 (D225)
+	M_bOwnJob     bool   // interrupt: 멈추려는 것이 AI 가 run_command 로 띄운 명령이다(그 뒤로 사용자가 이 세션에 줄을 입력하지 않았다) (D223)
 }
 
 // Decision 은 승인 결과다.
 type Decision int
 
 const (
-	G_ciDecisionApproved Decision = iota
+	G_ciDecisionApproved Decision = iota // 사용자가 승인 창에서 허용했다
 	G_ciDecisionDenied
 	G_ciDecisionNoAnswer // 시한 안에 답이 없었다
+	// 아래는 묻지 않고 허용한 것이다 — 까닭을 AI 에게 알린다 (D229).
+	G_ciDecisionTrusted // 사용자가 그 세션에서 이 명령 낱말에 "다시 묻지 않기"를 골랐다
+	G_ciDecisionLevel   // 세션의 제어 수준이 auto 다(위험한 것만 묻기)
+	G_ciDecisionOwnJob  // AI 가 run_command 로 띄운 명령을 멈추는 interrupt 다
 )
 
 // Control 은 2차 도구가 앱에서 쓰는 것이다.
@@ -126,6 +149,10 @@ type Control interface {
 	CloseSession(ctx context.Context, szSessionId string) error
 	// Metrics 는 서버의 CPU·메모리·디스크 수치다(SSH).
 	Metrics(ctx context.Context, szSessionId string) (Metrics, error)
+	// Transfer 는 한 세션의 파일·폴더를 다른 세션의 폴더로 보내고 끝날 때까지 기다린다(이 PC 의 임시 폴더를 거친다) (D228).
+	Transfer(szFromId string, slRemote []string, szToId string, szRemoteDir string) ([]string, error)
+	// LogMask 는 세션 로그의 줄을 처음부터 차례로 받아 비밀값을 가리는 함수를 만든다. 가리기가 꺼져 있으면 그대로 돌려주는 함수다 (D227).
+	LogMask() func(string) string
 	// AuditAction 은 AI 가 한 일을 기록한다(무슨 명령·파일인지까지).
 	AuditAction(szTool string, szSession string, szDetail string)
 }

@@ -18,7 +18,7 @@ export type UiRequest =
    * danger = 위험 명령 패턴에 걸림, toProgram = 프롬프트가 아니라 돌고 있는 프로그램에 입력, canRemember = "다시 묻지 않기"를 보일지, rememberWord = 그때 기억할 명령의 첫 낱말.
    * 답은 {ok, remember}. 닫기는 거절.
    */
-  | { requestId: string; kind: 'mcpApprove'; action: string; sessionTitle: string; target: string; env: string; detail: string; danger: boolean; toProgram: boolean; canRemember: boolean; rememberWord?: string };
+  | { requestId: string; kind: 'mcpApprove'; action: string; sessionTitle: string; target: string; env: string; detail: string; danger: boolean; toProgram: boolean; canRemember: boolean; rememberWord?: string; exitMark?: boolean };
 
 interface RequestState {
   queue: UiRequest[];

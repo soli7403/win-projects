@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"dariterm/internal/mergedlog"
+	"dariterm/internal/redact"
 )
 
 // G_ciMaxLinesDefault 는 세션 하나가 보관하는 줄 수의 기본 한도다. 넘으면 오래된 줄부터 밀려난다.
@@ -21,11 +22,21 @@ const g_ciRedrawLook = 300
 // AI 가 읽는 글이라 번역하지 않는다 (D219).
 const G_cszAltMark = "[full-screen program started — its screen is not captured]"
 
+// G_cszSeedMark 는 화면에 남아 있던 지난 출력(scrollback)을 채워 넣은 줄들의 끝을 알리는 표시 줄이다 (D224).
+const G_cszSeedMark = "[the lines above were copied from the terminal's scrollback when AI sharing started; live capture starts here]"
+
+// 채워 넣기 상한: 줄 하나의 글자 수, 그리고 버퍼가 생긴 뒤 채워 넣기를 받는 시간(그 뒤에는 줄 번호를 밀지 않는다).
+const (
+	G_ciSeedLineCharsMax = 4000
+	g_durSeedWindow      = 30 * time.Second
+)
+
 // Line 은 보관한 줄 하나다.
 type Line struct {
 	M_i64No   int64  // 세션 안의 줄 번호(1부터, 밀려나도 다시 쓰지 않는다)
 	M_i64Time int64  // 받은 시각(밀리초)
 	M_szText  string // 제어 문자를 걷어 낸 글
+	M_bKey    bool   // 비밀 키 블록(-----BEGIN … PRIVATE KEY-----) 안의 줄이다 — 가리기가 켜져 있으면 내주지 않는다 (D227)
 }
 
 // Info 는 세션 하나의 보관 상태다.
@@ -36,6 +47,8 @@ type Info struct {
 	M_i64LastTime int64 // 가장 새 줄을 받은 시각(밀리초, 없으면 0)
 	M_bAlt        bool  // 지금 전체 화면 프로그램(대체 화면) 안이다 (D220)
 	M_i64Fed      int64 // 마지막으로 출력 조각을 받은 시각(밀리초, 없으면 0) — 줄이 끝나지 않은 출력도 센다 (D220)
+	M_iCap        int   // 보관할 수 있는 줄 수(넘으면 오래된 줄부터 밀려난다) (D224)
+	M_iSeeded     int   // 화면에 남아 있던 지난 출력에서 채워 넣은 줄 수(없으면 0) (D224)
 }
 
 // buffer 는 세션 하나의 고리 버퍼다.
@@ -46,6 +59,11 @@ type buffer struct {
 	iCount   int
 	i64Next  int64 // 다음 줄 번호
 	i64Fed   int64 // 마지막으로 조각을 받은 시각(밀리초)
+	tracker  redact.KeyTracker
+	i64Made  int64 // 버퍼를 만든 시각(밀리초)
+	bSeeded  bool  // 지난 출력을 이미 채워 넣었다(한 번만 받는다)
+	bRead    bool  // 누가 이 버퍼의 줄(번호)을 읽어 갔다 — 그 뒤로는 줄 번호를 밀 수 없다
+	iSeeded  int
 }
 
 // Store 는 세션 id → 버퍼 표다.
@@ -93,7 +111,7 @@ func (pstrStore *Store) Feed(szSessionId string, szText string) {
 	}
 	pBuf := pstrStore.mBuf[szSessionId]
 	if pBuf == nil {
-		pBuf = &buffer{slLines: make([]Line, pstrStore.iMaxLines), i64Next: 1}
+		pBuf = &buffer{slLines: make([]Line, pstrStore.iMaxLines), i64Next: 1, i64Made: pstrStore.fnNow().UnixMilli()}
 		pstrStore.mBuf[szSessionId] = pBuf
 	}
 	i64Now := pstrStore.fnNow().UnixMilli()
@@ -117,6 +135,67 @@ func (pstrStore *Store) Feed(szSessionId string, szText string) {
 			pBuf.push(szLine, i64Now)
 		}
 	}
+}
+
+// Seed 는 화면에 남아 있던 지난 출력(scrollback)을 버퍼 맨 앞에 채워 넣는다 (D224). 모으기를 켜기 전의 출력을 AI 가 읽을 수 있게 한다.
+// 세션마다 한 번만 받고, 버퍼가 생긴 지 얼마 안 됐을 때만 받는다 — 이미 모은 줄이 있으면 그 줄들의 번호가 채운 줄 수만큼 뒤로 밀리기 때문이다.
+// 한도보다 많으면 새 쪽을 남긴다. 받았으면 true.
+func (pstrStore *Store) Seed(szSessionId string, slText []string) bool {
+	if !pstrStore.bEnabled.Load() || len(slText) == 0 {
+		return false
+	}
+	pstrStore.mtxData.Lock()
+	defer pstrStore.mtxData.Unlock()
+	if !pstrStore.bEnabled.Load() {
+		return false
+	}
+	i64Now := pstrStore.fnNow().UnixMilli()
+	pBuf := pstrStore.mBuf[szSessionId]
+	if pBuf == nil {
+		pBuf = &buffer{slLines: make([]Line, pstrStore.iMaxLines), i64Next: 1, i64Made: i64Now}
+		pstrStore.mBuf[szSessionId] = pBuf
+	}
+	// 이미 줄 번호를 읽어 간 쪽(기다리는 도구 등)이 있으면 번호를 밀지 않는다 — 옛 번호로 지난 출력을 "새 출력"으로 보게 된다.
+	if pBuf.bSeeded || i64Now-pBuf.i64Made > g_durSeedWindow.Milliseconds() || (pBuf.bRead && pBuf.iCount > 0) {
+		return false
+	}
+	pBuf.bSeeded = true
+	// 이미 모은 줄(켠 직후부터 채워 넣기가 올 때까지의 짧은 사이에 온 것)은 채운 줄 뒤로 옮긴다.
+	slOld := make([]Line, pBuf.iCount)
+	for iIdx := 0; iIdx < pBuf.iCount; iIdx++ {
+		slOld[iIdx] = pBuf.at(iIdx)
+	}
+	// 채울 줄은 한도의 절반까지만(새 쪽) — 뒤이어 오는 출력의 자리를 남긴다.
+	if iKeep := len(pBuf.slLines) / 2; len(slText) > iKeep {
+		slText = slText[len(slText)-iKeep:]
+	}
+	trackerLive := pBuf.tracker
+	pBuf.iHead, pBuf.iCount, pBuf.i64Next, pBuf.tracker = 0, 0, 1, redact.KeyTracker{}
+	for _, szLine := range slText {
+		if slRunes := []rune(szLine); len(slRunes) > G_ciSeedLineCharsMax {
+			szLine = string(slRunes[:G_ciSeedLineCharsMax])
+		}
+		pBuf.push(strings.Map(dropControl, szLine), i64Now)
+	}
+	pBuf.iSeeded = pBuf.iCount
+	pBuf.tracker = redact.KeyTracker{}
+	pBuf.push(G_cszSeedMark, i64Now)
+	for _, line := range slOld {
+		pBuf.pushLine(line.M_szText, line.M_i64Time, line.M_bKey)
+	}
+	pBuf.tracker = trackerLive
+	return true
+}
+
+// dropControl 은 제어 문자를 뺀다(탭은 빈칸으로).
+func dropControl(r rune) rune {
+	switch {
+	case r == '	':
+		return ' '
+	case r < 0x20 || (r >= 0x7f && r <= 0x9f):
+		return -1
+	}
+	return r
 }
 
 // g_cszModeSeq 는 모드 바꾸기 시퀀스(대체 화면 켜기·끄기 등)의 머리다.
@@ -154,6 +233,7 @@ func (pstrStore *Store) Since(szSessionId string, i64After int64) []Line {
 	if pBuf == nil || pBuf.iCount == 0 {
 		return nil
 	}
+	pBuf.bRead = true
 	i64First := pBuf.at(0).M_i64No
 	iStart := 0
 	if i64After >= i64First {
@@ -182,12 +262,13 @@ func (pstrStore *Store) Info(szSessionId string) Info {
 	defer pstrStore.mtxData.Unlock()
 	pBuf := pstrStore.mBuf[szSessionId]
 	if pBuf == nil {
-		return Info{}
+		return Info{M_iCap: pstrStore.iMaxLines}
 	}
-	info := Info{M_bAlt: pBuf.splitter.InAlt(), M_i64Fed: pBuf.i64Fed}
+	info := Info{M_bAlt: pBuf.splitter.InAlt(), M_i64Fed: pBuf.i64Fed, M_iCap: len(pBuf.slLines), M_iSeeded: pBuf.iSeeded}
 	if pBuf.iCount == 0 {
 		return info
 	}
+	pBuf.bRead = true
 	lineFirst := pBuf.at(0)
 	lineLast := pBuf.at(pBuf.iCount - 1)
 	info.M_iCount, info.M_i64First, info.M_i64Last, info.M_i64LastTime = pBuf.iCount, lineFirst.M_i64No, lineLast.M_i64No, lineLast.M_i64Time
@@ -202,6 +283,7 @@ func (pstrStore *Store) Lines(szSessionId string) []Line {
 	if pBuf == nil || pBuf.iCount == 0 {
 		return nil
 	}
+	pBuf.bRead = true
 	slOut := make([]Line, pBuf.iCount)
 	for iIdx := 0; iIdx < pBuf.iCount; iIdx++ {
 		slOut[iIdx] = pBuf.at(iIdx)
@@ -216,7 +298,11 @@ func (pBuf *buffer) at(iIdx int) Line {
 
 // push 는 줄 하나를 끝에 넣는다. 가득 차 있으면 가장 오래된 줄을 밀어낸다.
 func (pBuf *buffer) push(szText string, i64Time int64) {
-	line := Line{M_i64No: pBuf.i64Next, M_i64Time: i64Time, M_szText: szText}
+	pBuf.pushLine(szText, i64Time, pBuf.tracker.Track(szText))
+}
+
+func (pBuf *buffer) pushLine(szText string, i64Time int64, bKey bool) {
+	line := Line{M_i64No: pBuf.i64Next, M_i64Time: i64Time, M_szText: szText, M_bKey: bKey}
 	pBuf.i64Next++
 	iCap := len(pBuf.slLines)
 	if pBuf.iCount < iCap {

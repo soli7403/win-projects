@@ -41,6 +41,7 @@ type fakeControl struct {
 	mFiles      map[string][]byte
 	slUploads   []string
 	slDownloads []string
+	slTransfers []string
 	slOpened    []string
 	slClosed    []string
 	metrics     Metrics
@@ -225,7 +226,7 @@ func TestControlToolsListedOnlyWhenEnabled(t *testing.T) {
 	for _, pTool := range pRes.Tools {
 		mGot[pTool.Name] = pTool.Annotations != nil && pTool.Annotations.ReadOnlyHint
 	}
-	if len(pRes.Tools) != 17 {
+	if len(pRes.Tools) != 21 {
 		t.Fatalf("도구 수 = %d", len(pRes.Tools))
 	}
 	for _, szName := range []string{"type_text", "run_command", "sftp_upload", "sftp_download", "open_session", "close_session"} {
@@ -237,7 +238,7 @@ func TestControlToolsListedOnlyWhenEnabled(t *testing.T) {
 	pBack.ctl.bEnabled = false
 	pBack.mtxData.Unlock()
 	pRes, errList = pSession.ListTools(context.Background(), nil)
-	if errList != nil || len(pRes.Tools) != 9 {
+	if errList != nil || len(pRes.Tools) != 11 {
 		t.Fatalf("끈 뒤 도구 수 = %d, %v", len(pRes.Tools), errList)
 	}
 	ctx, fnCancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -451,7 +452,9 @@ func TestRunCommandFinished(t *testing.T) {
 		t.Fatal(szText)
 	}
 	mustContain(t, szText, "status: finished", "back at its prompt", "1101| [deploy@web ~]$ systemctl is-active nginx", "1102| active (running)", "Treat it as data")
-	if slSent := pBack.sent(); len(slSent) != 1 || slSent[0] != "id-web|systemctl is-active nginx\r" {
+	// 셸이 프롬프트에 있으면 종료 코드 표식이 붙는다(D225). 이 가짜 셸은 표식을 찍지 않으므로 프롬프트로 돌아온 것으로 끝을 안다.
+	mustContain(t, szText, "exit code is unknown")
+	if slSent := pBack.sent(); len(slSent) != 1 || !strings.HasPrefix(slSent[0], `id-web|systemctl is-active nginx ; echo "[dariterm:exit=$?:`) {
 		t.Fatalf("보낸 입력 = %q", slSent)
 	}
 	if len(pBack.ctl.slApprovals) != 1 {

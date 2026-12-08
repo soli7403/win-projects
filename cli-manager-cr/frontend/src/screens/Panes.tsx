@@ -16,7 +16,7 @@ import type { HostOs, SessionInfo } from '../ipc/types';
 import { OS_PROBE_COMMAND, hasOsButton, shownOs } from '../lib/osProbe';
 import { addMonitor, monitorServerKey, useMonitor } from '../state/monitor';
 import { toggleMergedLog, useMergedLog } from '../state/mergedLog';
-import { useMcp, isShared, isControlled, shareSession, controlSession } from '../state/mcp';
+import { useMcp, isShared, isControlled, levelOf, shareSession, controlSession, MCP_LEVELS } from '../state/mcp';
 import { isFileDrag, hoverStart, hoverEnd, dropFiles } from './fileDrag';
 // 이 파일은 t 를 지역 변수 이름으로 쓰므로 번역 함수는 tr 로 가져온다(D75).
 import { relabel, t as tr } from '../i18n';
@@ -185,8 +185,10 @@ export function PaneAiBadge({ info }: { info: SessionInfo }) {
   const shown = useMcp((s) => isShared(s, info.id));
   const ctl = useMcp((s) => isControlled(s, info.id));
   const all = useMcp((s) => s.allSessions);
+  const level = useMcp((s) => levelOf(s, info.id));
   if (!shown) return null;
-  const title = ctl ? tr('mcp.paneCtl') : all ? tr('mcp.paneAll') : tr('mcp.paneOn');
+  // 다룰 수 있는 세션이면 도움말에 지금 수준도 보인다 (D226).
+  const title = ctl ? `${tr('mcp.paneCtl')} · ${tr(`mcp.level.${level ?? 'ask'}`)}` : all ? tr('mcp.paneAll') : tr('mcp.paneOn');
   return (
     <button
       className={`pane-ai${ctl ? ' ctl' : ''}`}
@@ -393,10 +395,15 @@ function PaneView({ tab, pane, total }: { tab: Tab; pane: PaneNode; total: numbe
   // 설정에서 "AI 가 세션을 다루게 허용"을 켰으면 그 아래 "AI 제어 허용"도 둔다 (D220).
   const mcpControl = useMcp((s) => s.control);
   const aiControlled = useMcp((s) => !!info && s.controlled.includes(info.id));
+  // 제어를 허용한 세션에는 그 아래 수준 세 가지를 둔다 — 지금 수준에 ● (D226).
+  const aiLevel = useMcp((s) => (info && s.controlled.includes(info.id) ? s.levels[info.id] ?? 'ask' : undefined));
   const aiItems: MenuItem[] = mcpOn && info
     ? [
         { label: aiShared || mcpAll ? tr('mcp.menuOn') : tr('mcp.menuOff'), disabled: mcpAll, onSelect: () => void shareSession(info.id, !aiShared) },
         ...(mcpControl ? [{ label: aiControlled ? tr('mcp.menuCtlOn') : tr('mcp.menuCtlOff'), onSelect: () => void controlSession(info.id, !aiControlled) }] : []),
+        ...(mcpControl && aiControlled
+          ? MCP_LEVELS.map((lv) => ({ label: `${aiLevel === lv ? '●' : '○'} ${tr(`mcp.level.${lv}`)}`, onSelect: () => void controlSession(info.id, true, lv) }))
+          : []),
       ]
     : [];
   const menu: MenuItem[] = [

@@ -7,7 +7,7 @@ import { ToggleRow, Field, Segmented } from '../ui/Controls';
 import { getBackend, errorMessage } from '../ipc/backend';
 import { useApp } from '../state/app';
 import { useUi } from '../state/ui';
-import { loadMcp, configureMcp, resetMcpToken, MCP_TOOLS, type McpStatus, type McpTool } from '../state/mcp';
+import { loadMcp, configureMcp, resetMcpToken, MCP_TOOLS, MCP_LEVELS, MCP_ENVS, type McpStatus, type McpTool, type McpLevel } from '../state/mcp';
 import { NumberField, Group } from './Settings';
 import { t } from '../i18n';
 
@@ -17,6 +17,8 @@ const TOOL_NAMES: Record<McpTool, string> = { claude: 'Claude', gemini: 'Gemini'
 export function SettingsMcp() {
   const [status, setStatus] = useState<McpStatus | null>(null);
   const [tool, setTool] = useState<McpTool>('claude');
+  // 가리기 패턴은 치는 동안 따로 들고 있다가 칸을 벗어날 때 저장한다(한 줄에 정규식 하나).
+  const [patterns, setPatterns] = useState<string | null>(null);
   const pushToast = useApp((s) => s.pushToast);
   const fail = (e: unknown) => pushToast({ kind: 'error', text: errorMessage(e) });
 
@@ -80,14 +82,52 @@ export function SettingsMcp() {
       </Group>
       <Group>
         <ToggleRow title={t('mcp.control')} desc={t('mcp.controlDesc')} checked={status.control} disabled={!status.enabled} onChange={(v) => change({ control: v })} />
-        <ToggleRow
-          title={t('mcp.confirm')}
-          desc={t('mcp.confirmDesc')}
-          checked={status.confirm}
-          disabled={!status.enabled || !status.control}
-          onChange={(v) => change({ confirm: v })}
-        />
       </Group>
+      {status.enabled && status.control && (
+        <Field label={t('mcp.envLevels')} help={t('mcp.envLevelsHelp')}>
+          <div className="mcp-envs">
+            {MCP_ENVS.map((env) => (
+              <label key={env} className="mcp-env">
+                <span>{t(`env.${env}`)}</span>
+                <select
+                  className="input"
+                  data-testid={`mcp-env-${env}`}
+                  value={status.envLevels?.[env] ?? 'ask'}
+                  onChange={(e) => change({ envLevels: { [env]: e.target.value as McpLevel } })}
+                >
+                  {MCP_LEVELS.map((lv) => (
+                    <option key={lv} value={lv}>{t(`mcp.level.${lv}`)}</option>
+                  ))}
+                </select>
+              </label>
+            ))}
+          </div>
+        </Field>
+      )}
+      <Group>
+        <ToggleRow title={t('mcp.mask')} desc={t('mcp.maskDesc')} checked={status.mask ?? true} disabled={!status.enabled} onChange={(v) => change({ mask: v })} />
+      </Group>
+      {status.enabled && (status.mask ?? true) && (
+        <Field label={t('mcp.maskPatterns')} help={t('mcp.maskPatternsHelp')}>
+          <textarea
+            className="input mono mcp-mask"
+            rows={3}
+            spellCheck={false}
+            aria-label={t('mcp.maskPatterns')}
+            value={patterns ?? (status.maskPatterns ?? []).join('\n')}
+            onChange={(e) => setPatterns(e.target.value)}
+            onBlur={() => {
+              if (patterns === null) return;
+              const list = patterns.split('\n').map((v) => v.trim()).filter((v) => v !== '');
+              setPatterns(null);
+              change({ maskPatterns: list });
+            }}
+          />
+          {(status.maskBad ?? []).length > 0 && (
+            <div className="notice danger" role="note" data-testid="mcp-mask-bad">{t('mcp.maskBad', { list: (status.maskBad ?? []).join('   ') })}</div>
+          )}
+        </Field>
+      )}
       <div className={`mcp-state${status.enabled && !status.listening ? ' failed' : status.listening ? ' on' : ''}`} role="status">
         {state}
       </div>

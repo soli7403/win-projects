@@ -177,12 +177,12 @@ func TestToolsListed(t *testing.T) {
 		}
 	}
 	for _, szName := range []string{"list_sessions", "read_output", "search_output", "list_servers", "session_log_path",
-		"wait_for_output", "read_merged_output", "get_session_state", "get_metrics"} {
+		"wait_for_output", "read_merged_output", "get_session_state", "get_metrics", "read_log", "search_log"} {
 		if !mGot[szName] {
 			t.Errorf("도구 %s 가 없다", szName)
 		}
 	}
-	if len(pRes.Tools) != 9 { // 제어를 켜지 않으면 다루는 도구는 목록에 없다 (D220)
+	if len(pRes.Tools) != 11 { // 제어를 켜지 않으면 다루는 도구는 목록에 없다 (D220)
 		t.Errorf("도구 수 = %d", len(pRes.Tools))
 	}
 }

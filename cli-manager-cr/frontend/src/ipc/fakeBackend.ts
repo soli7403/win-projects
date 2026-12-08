@@ -228,7 +228,12 @@ export function createFakeBackend(): Backend {
   let mlogRecording = '';
   const mlogState = () => ({ slots: mlogSlots, max: 4, recording: mlogRecording });
   // AI 연결(MCP, D219)
-  const mcp = { enabled: false, port: 47821, allSessions: false, token: '', shared: [] as string[], control: false, confirm: true, controlled: [] as string[] };
+  const mcp = {
+    enabled: false, port: 47821, allSessions: false, token: '', shared: [] as string[], control: false, controlled: [] as string[],
+    // 제어 수준·환경별 기본값·비밀값 가리기·채워 넣은 지난 출력 (D224·D226·D227)
+    levels: {} as Record<string, string>, envLevels: { prod: 'ask', stage: 'ask', perf: 'ask', dev: 'ask', device: 'ask', none: 'ask' } as Record<string, string>,
+    mask: true, maskPatterns: [] as string[], seeded: {} as Record<string, string[]>,
+  };
   const mcpStatus = () => {
     const url = `http://127.0.0.1:${mcp.port}/mcp`;
     return {
@@ -250,12 +255,23 @@ export function createFakeBackend(): Backend {
         : {},
       shared: [...mcp.shared],
       control: mcp.control,
-      confirm: mcp.confirm,
       controlled: [...mcp.controlled],
+      levels: { ...mcp.levels },
+      envLevels: { ...mcp.envLevels },
+      mask: mcp.mask,
+      maskPatterns: [...mcp.maskPatterns],
+      maskBad: mcp.maskPatterns.filter((p) => {
+        try {
+          new RegExp(p);
+          return false;
+        } catch {
+          return true;
+        }
+      }),
     };
   };
   const mcpEmit = () =>
-    emit('mcp.state', { enabled: mcp.enabled, listening: mcp.enabled, allSessions: mcp.allSessions, shared: [...mcp.shared], control: mcp.control, controlled: [...mcp.controlled] });
+    emit('mcp.state', { enabled: mcp.enabled, listening: mcp.enabled, allSessions: mcp.allSessions, shared: [...mcp.shared], control: mcp.control, controlled: [...mcp.controlled], levels: { ...mcp.levels } });
   const mlogSend = (lines: unknown[][]) => emit('mlog.lines', { seq: ++mlogSeq, lines });
   // 백엔드는 세션 출력을 읽는 즉시 줄로 나눈다(D190) — 가짜에서는 session.data 를 보낼 때 줄바꿈으로만 나눠 흉내 낸다.
   const mlogFeed = (sid: string, text: string) => {
@@ -455,6 +471,7 @@ export function createFakeBackend(): Backend {
       if (mcp.shared.includes(String(id)) || mcp.controlled.includes(String(id))) {
         mcp.shared = mcp.shared.filter((x) => x !== String(id));
         mcp.controlled = mcp.controlled.filter((x) => x !== String(id));
+        delete mcp.levels[String(id)];
         mcpEmit();
       }
       traffic.delete(String(id));
@@ -549,16 +566,21 @@ export function createFakeBackend(): Backend {
     // AI 연결(MCP, D219): 실제로 듣지는 않고 상태만 흉내 낸다.
     'mcp.status': () => mcpStatus(),
     'mcp.configure': ([patch]) => {
-      const p = (patch ?? {}) as { enabled?: boolean; port?: number; allSessions?: boolean; control?: boolean; confirm?: boolean };
+      const p = (patch ?? {}) as { enabled?: boolean; port?: number; allSessions?: boolean; control?: boolean; envLevels?: Record<string, string>; mask?: boolean; maskPatterns?: string[] };
+      if (p.envLevels) mcp.envLevels = { ...mcp.envLevels, ...p.envLevels };
+      if (p.mask !== undefined) mcp.mask = p.mask;
+      if (p.maskPatterns) mcp.maskPatterns = [...p.maskPatterns];
       if (p.port !== undefined && (p.port < 1024 || p.port > 65535)) throw new Error(t('be.mcp.badPort', { min: 1024, max: 65535 }));
       if (p.enabled !== undefined) mcp.enabled = p.enabled;
       if (p.port !== undefined) mcp.port = p.port;
       if (p.allSessions !== undefined) mcp.allSessions = p.allSessions;
       if (mcp.enabled && !mcp.token) mcp.token = 'f'.repeat(64);
       if (p.control !== undefined) mcp.control = p.control;
-      if (p.confirm !== undefined) mcp.confirm = p.confirm;
       if (!mcp.enabled) mcp.shared = [];
-      if (!mcp.enabled || !mcp.control) mcp.controlled = [];
+      if (!mcp.enabled || !mcp.control) {
+        mcp.controlled = [];
+        mcp.levels = {};
+      }
       mcpEmit();
       return mcpStatus();
     },
@@ -570,19 +592,33 @@ export function createFakeBackend(): Backend {
       const sid = String(id);
       if (on && !sessions.has(sid)) throw new Error('세션이 없습니다');
       mcp.shared = on ? [...mcp.shared.filter((x) => x !== sid), sid] : mcp.shared.filter((x) => x !== sid);
-      if (!on) mcp.controlled = mcp.controlled.filter((x) => x !== sid);
+      if (!on) {
+        mcp.controlled = mcp.controlled.filter((x) => x !== sid);
+        delete mcp.levels[sid];
+      }
       mcpEmit();
       return undefined;
     },
     // 세션별 "AI 제어 허용"(D220): 설정에서 제어를 켜야 하고, 켜면 AI 에 보이기도 켜진다.
-    'mcp.control': ([id, on]) => {
+    'mcp.control': ([id, on, level]) => {
       const sid = String(id);
       if (on && !mcp.control) throw new Error(t('be.mcp.controlOff'));
       if (on && !sessions.has(sid)) throw new Error('세션이 없습니다');
+      // 수준을 주지 않으면 그 세션의 환경에 정해 둔 기본 수준(이미 켜져 있으면 그대로) (D226).
+      if (on) mcp.levels[sid] = level ? String(level) : mcp.levels[sid] ?? mcp.envLevels[sessions.get(sid)?.env || 'none'] ?? 'ask';
+      else delete mcp.levels[sid];
       mcp.controlled = on ? [...mcp.controlled.filter((x) => x !== sid), sid] : mcp.controlled.filter((x) => x !== sid);
       if (on && !mcp.shared.includes(sid)) mcp.shared = [...mcp.shared, sid];
       mcpEmit();
       return undefined;
+    },
+    // 지난 출력 채워 넣기(D224): 세션마다 한 번만 받는다.
+    'mcp.seed': ([id, lines]) => {
+      const sid = String(id);
+      if (!sessions.has(sid)) throw new Error('세션이 없습니다');
+      if (!mcp.enabled || mcp.seeded[sid]) return false;
+      mcp.seeded[sid] = (lines as string[]) ?? [];
+      return true;
     },
     'mlog.list': () => ({ ...mlogState(), dock: '' }),
     'mlog.add': ([id]) => {

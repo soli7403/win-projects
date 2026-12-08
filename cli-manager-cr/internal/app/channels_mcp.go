@@ -16,6 +16,7 @@ import (
 	"dariterm/internal/jsonfile"
 	"dariterm/internal/mcpserver"
 	"dariterm/internal/outbuf"
+	"dariterm/internal/redact"
 	"dariterm/internal/session"
 )
 
@@ -35,7 +36,12 @@ const (
 	// g_ci64McpAuditMax 를 넘으면 기록 파일을 .1 로 옮기고 새로 쓴다.
 	g_ci64McpAuditMax = 1 << 20
 	g_cszMcpName      = "dariterm"
+	// g_ciMcpSeedLinesMax 는 mcp.seed 가 한 번에 받는 줄 수 상한이다(넘으면 새 쪽만 본다).
+	g_ciMcpSeedLinesMax = 20000
 )
+
+// g_slMcpEnvs 는 환경 종류다(서버·폴더의 env 값. 표시가 없는 서버는 none).
+var g_slMcpEnvs = []string{"prod", "stage", "perf", "dev", "device", "none"}
 
 // mcpConfig 는 mcp.json 의 내용이다.
 type mcpConfig struct {
@@ -45,8 +51,16 @@ type mcpConfig struct {
 	M_szToken      string `json:"token"`
 	// M_bControl 은 "AI 가 세션을 다루게 허용"이다 (D220). 꺼져 있으면 다루는 도구는 목록에도 나오지 않는다.
 	M_bControl bool `json:"control"`
-	// M_bNoConfirm 이 false 면(기본) 실행·전송·닫기 전에 앱 화면에서 묻는다. 값이 없는 옛 파일은 "묻는다"가 된다.
-	M_bNoConfirm bool `json:"noConfirm"`
+	// M_bNoConfirm 은 옛 설정 "실행 전에 묻기"를 끈 값이다(D220). D229 부터 쓰지 않는다 — 묻기는 세션의 제어 수준이 정한다.
+	// 옛 파일에 켜져 있으면 읽을 때 수준을 따로 정하지 않은 환경의 기본 수준을 auto 로 옮기고 지운다.
+	M_bNoConfirm bool `json:"noConfirm,omitempty"`
+	// M_mEnvLevel 은 환경별 기본 제어 수준이다 (D226): env → type·ask·query. 없는 환경은 ask.
+	// 세션에 "AI 제어 허용"을 켜거나 AI 가 세션을 열 때 그 세션의 환경에 맞는 수준으로 시작한다.
+	M_mEnvLevel map[string]string `json:"envLevel,omitempty"`
+	// M_bNoMask 가 false 면(기본) AI 에 내주는 출력·로그에서 비밀값을 가린다 (D227).
+	M_bNoMask bool `json:"noMask"`
+	// M_slMaskPatterns 는 사용자가 더한 가리기 패턴이다(Go RE2, 맞은 곳 전체를 가린다).
+	M_slMaskPatterns []string `json:"maskPatterns,omitempty"`
 }
 
 // mcpStatus 는 mcp.status 의 결과다. 토큰이 들어 있으므로 이벤트로는 보내지 않는다.
@@ -63,18 +77,25 @@ type mcpStatus struct {
 	M_mCommands    map[string]string `json:"commands"`
 	M_slShared     []string          `json:"shared"`
 	M_bControl     bool              `json:"control"`    // AI 가 세션을 다루게 허용 (D220)
-	M_bConfirm     bool              `json:"confirm"`    // 실행 전에 묻기
 	M_slControlled []string          `json:"controlled"` // "AI 제어 허용"을 켠 세션 id
+	// M_mLevels 는 제어를 허용한 세션의 수준이다 (D226): 세션 id → type·ask·query.
+	M_mLevels map[string]string `json:"levels"`
+	// M_mEnvLevels 는 환경별 기본 제어 수준이다(모든 환경이 들어 있다).
+	M_mEnvLevels map[string]string `json:"envLevels"`
+	M_bMask      bool              `json:"mask"`         // 비밀값 가리기 (D227)
+	M_slMaskPats []string          `json:"maskPatterns"` // 사용자가 더한 가리기 패턴
+	M_slMaskBad  []string          `json:"maskBad"`      // 그 가운데 읽을 수 없어 쓰지 않는 패턴
 }
 
 // mcpEvent 는 mcp.state 이벤트의 값이다(토큰 없이).
 type mcpEvent struct {
-	M_bEnabled     bool     `json:"enabled"`
-	M_bListening   bool     `json:"listening"`
-	M_bAllSessions bool     `json:"allSessions"`
-	M_slShared     []string `json:"shared"`
-	M_bControl     bool     `json:"control"`
-	M_slControlled []string `json:"controlled"`
+	M_bEnabled     bool              `json:"enabled"`
+	M_bListening   bool              `json:"listening"`
+	M_bAllSessions bool              `json:"allSessions"`
+	M_slShared     []string          `json:"shared"`
+	M_bControl     bool              `json:"control"`
+	M_slControlled []string          `json:"controlled"`
+	M_mLevels      map[string]string `json:"levels"`
 }
 
 // mcpState 는 AI 연결의 상태다.
@@ -91,6 +112,9 @@ type mcpState struct {
 	mConnected map[string]bool            // 세션의 마지막 연결 상태(다시 연결됐는지 알아내는 데 쓴다)
 	mControl   map[string]bool            // 사용자가 "AI 제어 허용"을 켠 세션(저장하지 않는다, D220)
 	mTrusted   map[string]map[string]bool // 승인 창에서 "다시 묻지 않기"를 고른 것: 세션 → 명령의 첫 낱말(저장하지 않는다)
+	mLevel     map[string]string          // 제어를 허용한 세션의 수준(저장하지 않는다, D226). 없으면 ask
+	pMasker    *redact.Masker             // 비밀값 가리기(꺼져 있으면 nil, D227)
+	slMaskBad  []string                   // 읽을 수 없어 쓰지 않는 사용자 패턴
 
 	mtxApply sync.Mutex // apply 를 한 번에 하나씩(듣기를 멈추는 동안 mtxData 를 놓기 때문에 따로 둔다)
 	bClosed  bool       // 앱을 끝내는 중 — 이 뒤로는 다시 듣지 않는다(mtxApply 로 지킨다)
@@ -107,6 +131,7 @@ func (pService *Service) registerMcp() {
 		mConnected: map[string]bool{},
 		mControl:   map[string]bool{},
 		mTrusted:   map[string]map[string]bool{},
+		mLevel:     map[string]string{},
 	}
 	var cfgFile mcpConfig
 	if errRead := jsonfile.Read(pState.szPath, &cfgFile); errRead == nil {
@@ -115,6 +140,7 @@ func (pService *Service) registerMcp() {
 	if !validMcpPort(pState.cfg.M_iPort) {
 		pState.cfg.M_iPort = G_ciMcpPortDefault
 	}
+	migrateMcpNoConfirm(&pState.cfg)
 	pService.pMcp = pState
 	pService.installOutputTap()
 	_ = pState.apply(nil) // 저장하지 못해도 앱은 뜬다 — 상태는 mcp.status 로 보인다
@@ -124,20 +150,31 @@ func (pService *Service) registerMcp() {
 	pRouter.Handle("mcp.status", func(slArgs []json.RawMessage) (any, error) {
 		return pState.status(), nil
 	})
-	// mcp.configure: {enabled?, port?, allSessions?, control?, confirm?} 중 준 것만 바꾼다. 결과는 mcp.status 와 같다.
+	// mcp.configure: {enabled?, port?, allSessions?, control?, envLevels?, mask?, maskPatterns?} 중 준 것만 바꾼다. 결과는 mcp.status 와 같다.
 	pRouter.Handle("mcp.configure", func(slArgs []json.RawMessage) (any, error) {
 		var patch struct {
 			Enabled     *bool `json:"enabled"`
 			Port        *int  `json:"port"`
 			AllSessions *bool `json:"allSessions"`
 			Control     *bool `json:"control"`
-			Confirm     *bool `json:"confirm"`
+			// 환경별 기본 제어 수준(준 환경만 바꾼다), 비밀값 가리기, 사용자 가리기 패턴 (D226·D227)
+			EnvLevels    map[string]string `json:"envLevels"`
+			Mask         *bool             `json:"mask"`
+			MaskPatterns *[]string         `json:"maskPatterns"`
 		}
 		if errArg := argInto(slArgs, 0, &patch); errArg != nil {
 			return nil, errArg
 		}
 		if patch.Port != nil && !validMcpPort(*patch.Port) {
 			return nil, i18n.Errorf("be.mcp.badPort", nil, "min", g_ciMcpPortMin, "max", g_ciMcpPortMax)
+		}
+		for szEnv, szLevel := range patch.EnvLevels {
+			if !validMcpEnv(szEnv) || !mcpserver.ValidLevel(szLevel) {
+				return nil, i18n.NewError("be.mcp.badLevel")
+			}
+		}
+		if patch.MaskPatterns != nil && len(*patch.MaskPatterns) > redact.G_ciPatternsMax {
+			return nil, i18n.Errorf("be.mcp.tooManyPatterns", nil, "max", redact.G_ciPatternsMax)
 		}
 		errSave := pState.apply(func(pCfg *mcpConfig) {
 			if patch.Enabled != nil {
@@ -152,8 +189,22 @@ func (pService *Service) registerMcp() {
 			if patch.Control != nil {
 				pCfg.M_bControl = *patch.Control
 			}
-			if patch.Confirm != nil {
-				pCfg.M_bNoConfirm = !*patch.Confirm
+			for szEnv, szLevel := range patch.EnvLevels {
+				if pCfg.M_mEnvLevel == nil {
+					pCfg.M_mEnvLevel = map[string]string{}
+				}
+				pCfg.M_mEnvLevel[szEnv] = szLevel
+			}
+			if patch.Mask != nil {
+				pCfg.M_bNoMask = !*patch.Mask
+			}
+			if patch.MaskPatterns != nil {
+				pCfg.M_slMaskPatterns = nil
+				for _, szPattern := range *patch.MaskPatterns {
+					if szPattern = strings.TrimSpace(szPattern); szPattern != "" {
+						pCfg.M_slMaskPatterns = append(pCfg.M_slMaskPatterns, szPattern)
+					}
+				}
 			}
 		})
 		pState.emit()
@@ -198,6 +249,7 @@ func (pService *Service) registerMcp() {
 			// 감춘 세션은 다룰 수도 없다 (D220). "모든 세션 보이기"로 보이는 세션의 제어 허용도 함께 거둔다 — 메뉴에서 끄면 다 꺼진다.
 			delete(pState.mControl, szId)
 			delete(pState.mTrusted, szId)
+			delete(pState.mLevel, szId)
 		}
 		pState.mtxData.Unlock()
 		if bOn {
@@ -213,8 +265,9 @@ func (pService *Service) registerMcp() {
 		pState.emit()
 		return nil, nil
 	})
-	// mcp.control: 세션 하나에 "AI 제어 허용"을 켜거나 끈다(세션 id, 켬) (D220).
+	// mcp.control: 세션 하나에 "AI 제어 허용"을 켜거나 끈다(세션 id, 켬, 수준?) (D220·D226).
 	// 설정의 "AI 가 세션을 다루게 허용"이 꺼져 있으면 켤 수 없다. 켜면 그 세션은 AI 에 보이기도 켜진다.
+	// 수준(type·ask·query)을 주지 않으면 그 세션의 환경에 정해 둔 기본 수준이 된다. 이미 켜진 세션에 수준을 주면 수준만 바꾼다.
 	pRouter.Handle("mcp.control", func(slArgs []json.RawMessage) (any, error) {
 		szId, errId := argString(slArgs, 0)
 		if errId != nil {
@@ -224,18 +277,48 @@ func (pService *Service) registerMcp() {
 		if errOn != nil {
 			return nil, errOn
 		}
+		szLevel := ""
+		if len(slArgs) > 2 && string(slArgs[2]) != "null" {
+			var errLevel error
+			if szLevel, errLevel = argString(slArgs, 2); errLevel != nil {
+				return nil, errLevel
+			}
+			if szLevel != "" && !mcpserver.ValidLevel(szLevel) {
+				return nil, i18n.NewError("be.mcp.badLevel")
+			}
+		}
 		if bOn {
-			if errSet := pState.allowControl(szId); errSet != nil {
+			if errSet := pState.allowControl(szId, szLevel); errSet != nil {
 				return nil, errSet
 			}
 		} else {
 			pState.mtxData.Lock()
 			delete(pState.mControl, szId)
 			delete(pState.mTrusted, szId)
+			delete(pState.mLevel, szId)
 			pState.mtxData.Unlock()
 		}
 		pState.emit()
 		return nil, nil
+	})
+	// mcp.seed: 화면에 남아 있던 지난 출력(scrollback)을 그 세션의 버퍼 맨 앞에 채운다(세션 id, 줄 배열) (D224).
+	// 화면이 AI 연결이 듣기 시작할 때 열려 있던 터미널마다 한 번 부른다. 받았으면 true(이미 채웠거나 늦었으면 false).
+	pRouter.Handle("mcp.seed", func(slArgs []json.RawMessage) (any, error) {
+		szId, errId := argString(slArgs, 0)
+		if errId != nil {
+			return nil, errId
+		}
+		var slLines []string
+		if errArg := argInto(slArgs, 1, &slLines); errArg != nil {
+			return nil, errArg
+		}
+		if _, errGet := pService.pSessions.Get(szId); errGet != nil {
+			return nil, errGet
+		}
+		if len(slLines) > g_ciMcpSeedLinesMax {
+			slLines = slLines[len(slLines)-g_ciMcpSeedLinesMax:]
+		}
+		return pState.pBuf.Seed(szId, slLines), nil
 	})
 }
 
@@ -251,6 +334,86 @@ func (pService *Service) installOutputTap() {
 			pMcp.pBuf.Feed(szSessionId, szText)
 		}
 	})
+}
+
+func validMcpEnv(szEnv string) bool {
+	for _, szOne := range g_slMcpEnvs {
+		if szOne == szEnv {
+			return true
+		}
+	}
+	return false
+}
+
+// migrateMcpNoConfirm 은 옛 설정 "실행 전에 묻기 끔"을 제어 수준으로 옮긴다 (D229): 수준을 따로 정하지 않은 환경의 기본 수준을
+// auto(위험한 것만 묻기)로 둔다 — 전과 같은 동작이 이어진다. 사용자가 수준을 고른 환경은 그 수준 그대로다(이제 그 뜻대로 묻는다).
+func migrateMcpNoConfirm(pCfg *mcpConfig) {
+	if !pCfg.M_bNoConfirm {
+		return
+	}
+	pCfg.M_bNoConfirm = false
+	for _, szEnv := range g_slMcpEnvs {
+		if !mcpserver.ValidLevel(pCfg.M_mEnvLevel[szEnv]) {
+			if pCfg.M_mEnvLevel == nil {
+				pCfg.M_mEnvLevel = map[string]string{}
+			}
+			pCfg.M_mEnvLevel[szEnv] = mcpserver.G_cszLevelAuto
+		}
+	}
+}
+
+// envLevelLocked 는 그 환경의 기본 제어 수준이다(정해 두지 않았으면 ask). mtxData 를 잡고 부른다.
+func (pState *mcpState) envLevelLocked(szEnv string) string {
+	if szEnv == "" {
+		szEnv = "none"
+	}
+	if szLevel := pState.cfg.M_mEnvLevel[szEnv]; mcpserver.ValidLevel(szLevel) {
+		return szLevel
+	}
+	return mcpserver.G_cszLevelAsk
+}
+
+// levelsLocked 는 제어를 허용한 세션 id → 수준이다. mtxData 를 잡고 부른다.
+func (pState *mcpState) levelsLocked() map[string]string {
+	mOut := map[string]string{}
+	if !pState.cfg.M_bControl {
+		return mOut
+	}
+	for szId := range pState.mControl {
+		mOut[szId] = mcpserver.G_cszLevelAsk
+		if szLevel := pState.mLevel[szId]; mcpserver.ValidLevel(szLevel) {
+			mOut[szId] = szLevel
+		}
+	}
+	return mOut
+}
+
+// masker 는 지금 쓰는 비밀값 가리기다(꺼져 있으면 nil).
+func (pState *mcpState) masker() *redact.Masker {
+	pState.mtxData.Lock()
+	defer pState.mtxData.Unlock()
+	return pState.pMasker
+}
+
+// maskLines 는 버퍼에서 꺼낸 줄(사본)에서 비밀값을 가린다. 가리기가 꺼져 있으면 그대로다.
+func (pState *mcpState) maskLines(slLines []outbuf.Line) []outbuf.Line {
+	pMasker := pState.masker()
+	if pMasker == nil {
+		return slLines
+	}
+	for iIdx := range slLines {
+		if slLines[iIdx].M_bKey {
+			slLines[iIdx].M_szText = redact.G_cszKeyLine
+			continue
+		}
+		slLines[iIdx].M_szText = pMasker.Line(slLines[iIdx].M_szText)
+	}
+	return slLines
+}
+
+// LogMask 는 세션 로그의 줄을 처음부터 차례로 받아 비밀값을 가리는 함수다(꺼져 있으면 그대로 돌려준다).
+func (pState *mcpState) LogMask() func(string) string {
+	return pState.masker().Stream()
 }
 
 func validMcpPort(iPort int) bool {
@@ -313,6 +476,10 @@ func (pState *mcpState) apply(fnChange func(pCfg *mcpConfig)) error {
 	}
 	// 출력은 실제로 듣고 있을 때만 모은다. 끄면 모은 줄을 모두 지운다.
 	pState.pBuf.SetEnabled(pState.pRun != nil)
+	pState.pMasker, pState.slMaskBad = nil, nil
+	if !pState.cfg.M_bNoMask {
+		pState.pMasker, pState.slMaskBad = redact.New(pState.cfg.M_slMaskPatterns)
+	}
 	if !pState.cfg.M_bEnabled {
 		pState.mShared = map[string]bool{}
 	}
@@ -320,6 +487,7 @@ func (pState *mcpState) apply(fnChange func(pCfg *mcpConfig)) error {
 		// 제어를 끄면 세션별 허용과 "다시 묻지 않기"도 지운다 — 다시 켰을 때 예전 허용이 되살아나지 않게 (D220).
 		pState.mControl = map[string]bool{}
 		pState.mTrusted = map[string]map[string]bool{}
+		pState.mLevel = map[string]string{}
 	}
 	if !bSave {
 		return nil
@@ -355,8 +523,15 @@ func (pState *mcpState) status() mcpStatus {
 		M_szToken:      pState.cfg.M_szToken,
 		M_slShared:     pState.sharedLocked(),
 		M_bControl:     pState.cfg.M_bControl,
-		M_bConfirm:     !pState.cfg.M_bNoConfirm,
 		M_slControlled: pState.controlledLocked(),
+		M_mLevels:      pState.levelsLocked(),
+		M_mEnvLevels:   map[string]string{},
+		M_bMask:        !pState.cfg.M_bNoMask,
+		M_slMaskPats:   append([]string{}, pState.cfg.M_slMaskPatterns...),
+		M_slMaskBad:    append([]string{}, pState.slMaskBad...),
+	}
+	for _, szEnv := range g_slMcpEnvs {
+		status.M_mEnvLevels[szEnv] = pState.envLevelLocked(szEnv)
 	}
 	status.M_szUrl = fmt.Sprintf("http://127.0.0.1:%d%s", pState.cfg.M_iPort, mcpserver.G_cszPath)
 	status.M_mCommands = map[string]string{}
@@ -386,7 +561,7 @@ func (pState *mcpState) emit() {
 	pState.mtxData.Lock()
 	event := mcpEvent{M_bEnabled: pState.cfg.M_bEnabled, M_bListening: pState.pRun != nil,
 		M_bAllSessions: pState.cfg.M_bAllSessions, M_slShared: pState.sharedLocked(),
-		M_bControl: pState.cfg.M_bControl, M_slControlled: pState.controlledLocked()}
+		M_bControl: pState.cfg.M_bControl, M_slControlled: pState.controlledLocked(), M_mLevels: pState.levelsLocked()}
 	pState.mtxData.Unlock()
 	pState.pService.pRouter.Emit("mcp.state", event)
 }
@@ -414,6 +589,7 @@ func (pState *mcpState) onSessionClosed(szId string) {
 	delete(pState.mConnected, szId)
 	delete(pState.mControl, szId)
 	delete(pState.mTrusted, szId)
+	delete(pState.mLevel, szId)
 	pState.mtxData.Unlock()
 	if bWasShared {
 		pState.emit()
@@ -455,12 +631,8 @@ func (pState *mcpState) Sessions() []mcpserver.Session {
 	for szId := range pState.mShared {
 		mShared[szId] = true
 	}
-	mControl := map[string]bool{}
-	if pState.cfg.M_bControl {
-		for szId := range pState.mControl {
-			mControl[szId] = true
-		}
-	}
+	mLevel := pState.levelsLocked()
+	bMasked := pState.pMasker != nil
 	pState.mtxData.Unlock()
 	var mHostOs map[string]string
 	slOut := []mcpserver.Session{}
@@ -476,7 +648,8 @@ func (pState *mcpState) Sessions() []mcpserver.Session {
 			szOs = mHostOs[*info.M_pszHostId]
 		}
 		slOut = append(slOut, mcpserver.Session{M_szId: info.M_szId, M_szTitle: info.M_szTitle, M_szProtocol: info.M_szProtocol,
-			M_szTarget: info.M_szTarget, M_szState: info.M_szState, M_szOs: szOs, M_szEnv: info.M_szEnv, M_bControl: mControl[info.M_szId]})
+			M_szTarget: info.M_szTarget, M_szState: info.M_szState, M_szOs: szOs, M_szEnv: info.M_szEnv, M_bControl: mLevel[info.M_szId] != "",
+			M_szLevel: mLevel[info.M_szId], M_bMasked: bMasked})
 	}
 	return slOut
 }
@@ -501,8 +674,10 @@ func (pState *mcpState) OutputInfo(szSessionId string) outbuf.Info {
 	return pState.pBuf.Info(szSessionId)
 }
 
+// OutputLines 는 세션이 보관한 줄이다. 비밀값 가리기가 켜져 있으면 가린 글이다 — 찾기·기다리기의 정규식도 가린 글과 견준다
+// (가리지 않은 글과 견주면 정규식으로 비밀값을 한 글자씩 알아낼 수 있다) (D227).
 func (pState *mcpState) OutputLines(szSessionId string) []outbuf.Line {
-	return pState.pBuf.Lines(szSessionId)
+	return pState.maskLines(pState.pBuf.Lines(szSessionId))
 }
 
 // Hosts 는 저장된 서버 목록이다. 주소·사용자까지만 싣고 비밀값·메모·로그인 스크립트는 싣지 않는다.

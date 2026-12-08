@@ -2,6 +2,7 @@ package outbuf
 
 import (
 	"fmt"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -176,5 +177,55 @@ func TestConcurrentFeedAndRead(t *testing.T) {
 	wg.Wait()
 	if info := pStore.Info("s0"); info.M_i64Last != 1000 || info.M_iCount != 100 {
 		t.Fatalf("상태 = %+v", info)
+	}
+}
+
+// 지난 출력 채워 넣기 (D224): 한 번만, 이미 모은 줄 앞에. 한도의 절반까지만 채운다. 용량을 알린다.
+func TestSeed(t *testing.T) {
+	pStore := New(10)
+	if pStore.Seed("s1", []string{"x"}) {
+		t.Fatal("꺼져 있는데 받았다")
+	}
+	pStore.SetEnabled(true)
+	pStore.Feed("s1", "live 1\r\nlive 2\r\n")
+	slOld := []string{"o1", "o2", "o3", "o4", "o5", "o6", "o7"}
+	if !pStore.Seed("s1", slOld) {
+		t.Fatal("받지 않았다")
+	}
+	if pStore.Seed("s1", []string{"again"}) {
+		t.Fatal("두 번 받았다")
+	}
+	slLines := pStore.Lines("s1")
+	var slText []string
+	for iIdx, line := range slLines {
+		if line.M_i64No != int64(iIdx+1) {
+			t.Fatalf("줄 번호 = %d (자리 %d)", line.M_i64No, iIdx)
+		}
+		slText = append(slText, line.M_szText)
+	}
+	if szGot := strings.Join(slText, "|"); szGot != "o3|o4|o5|o6|o7|"+G_cszSeedMark+"|live 1|live 2" {
+		t.Fatalf("줄 = %s", szGot)
+	}
+	info := pStore.Info("s1")
+	if info.M_iCap != 10 || info.M_iSeeded != 5 || pStore.Info("none").M_iCap != 10 {
+		t.Fatalf("info = %+v", info)
+	}
+	pStore.Feed("s1", "live 3\r\n")
+	if lineLast := pStore.Lines("s1"); lineLast[len(lineLast)-1].M_i64No != 9 {
+		t.Fatalf("이어지는 줄 번호 = %d", lineLast[len(lineLast)-1].M_i64No)
+	}
+}
+
+// 비밀 키 블록의 줄에는 표시가 붙는다 (D227).
+func TestKeyBlockFlag(t *testing.T) {
+	pStore := New(0)
+	pStore.SetEnabled(true)
+	pStore.Feed("s1", "a\r\n-----BEGIN RSA PRIVATE KEY-----\r\nMIIE\r\n-----END RSA PRIVATE KEY-----\r\nb\r\n")
+	var slFlags []bool
+	for _, line := range pStore.Lines("s1") {
+		slFlags = append(slFlags, line.M_bKey)
+	}
+	if fmt.Sprint(slFlags) != "[false true true true false]" {
+		t.Fatalf("표시 = %v", slFlags)
 	}
 }

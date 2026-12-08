@@ -513,6 +513,7 @@ Host my-linux
 | Search output | Lines matching a regular expression, with the lines around them |
 | Server list | Name, folder, address, port, user and environment of saved servers (passwords, keys, notes and login scripts are left out) |
 | Log file location | Path of the log file of a session that has output logging on |
+| Read and search the log | Reads the log file of a session that has output logging on, by line range or regular expression. Output older than the 5,000 lines kept in memory is read this way |
 
 ### Letting AI control sessions
 
@@ -530,24 +531,52 @@ Besides reading, you can let the AI tool **run commands and transfer files**. Bo
 | Open and close sessions | Connects to a server from your server list in a new tab, or closes a session |
 | State and metrics | The shell's current folder, whether a program is running, the server's CPU, memory and disk |
 | Merged output | Reads the output of several sessions merged in time order |
+| Interrupt | Sends Ctrl+C to the session to stop a command that does not end. It also clears text the AI left on the input line |
+| Copy files between sessions | Copies files on one session's server to another session's server (they pass through a temporary folder on this PC, which is deleted afterwards) |
 
 **DariTerm asks you first.** The approval window shows the exact command or paths. Check them and click [Allow] or [Deny] (no answer within 2 minutes counts as a denial).
 
-- **Always asked**: opening a session, anything in a session whose environment is marked production (prod), and commands that look dangerous (deleting, shutting down, disks, `sudo` and the like).
-- Everything else follows **Ask before acting** (on by default). If you tick **Don't ask again for 'ls' commands in this session** in the approval window, the same command (same first word — `ls -la`, `ls /var/log`) is not asked again until that session closes. A different command is asked the first time. Commands containing shell special characters such as `|`, `;`, `$` or `*`, commands in a local terminal, and file reads and transfers, are still asked. Commands containing characters that can disguise a command (quotes, backslash, `$`, `*`, …) are asked even when **Ask before acting** is off.
+- **Always asked**: opening a session, copying files between sessions, anything in a session whose environment is marked production (prod), and commands that look dangerous (deleting, shutting down, disks, `sudo` and the like).
+- **Interrupt (Ctrl+C)**: stopping a command the AI has just run asks only in production sessions. After you ran a command in that pane yourself, or while a screen such as vim or top is up, it always asks.
+- **Exit code**: commands the AI runs may show `; echo "[dariterm:exit=…]"` at the end. It lets the AI know whether the command succeeded, and the approval window says "A short echo that reports the exit code is appended to the command."
+- Everything else follows the **control level** you picked for the pane (below). The default level, "Ask, then run", asks for every command, typed text, file read, transfer and close. If you tick **Don't ask again for 'ls' commands in this session** in the approval window, the same command (same first word — `ls -la`, `ls /var/log`) is not asked again until that session closes. A different command is asked the first time. Commands containing shell special characters such as `|`, `;`, `$` or `*`, commands in a local terminal, and file reads and transfers, are still asked. Commands containing characters that can disguise a command (quotes, backslash, `$`, `*`, …) are asked at every level.
 - Commands typed by the AI appear **in the terminal as usual**. What it did (commands, paths) is written to `mcp-access.log`.
 - The AI cannot type while a full-screen program such as vim or top is open, while a program is running, or during a file transfer (ZMODEM).
 - The AI's file tools can **neither read nor write** the DariTerm data folder (vault, settings, token), secret folders on this PC such as `.ssh` and `.aws`, the startup folder, shell profiles, or config files such as `.gitconfig` and `.npmrc`. A folder that contains such a place (your home folder, for example) cannot be transferred as a whole either.
 - If you left half-typed text on the input line, the AI's command is appended to it. Do not leave half-typed text in a pane you handed over.
 - Output from a server may contain sentences meant to trick the AI. Allow a request only when the command in the approval window **matches what you asked for**. Allow production servers only when you really need to.
 
+#### Choosing how much to hand over (control level)
+
+Right-click the title bar of a pane with **Allow AI control** on again to pick one of four levels (`●` marks the current one).
+
+| Level | What the AI does |
+|---|---|
+| Type on the input line only (I press Enter) | Only places a command on the input line. It runs when you press Enter. Running commands, files and closing are not available |
+| Ask, then run (default) | Always asks before running a command, typing, reading a file, transferring or closing (except commands you ticked "Don't ask again" for) |
+| Run read-only commands without asking | **Read-only commands** such as `ls`, `tail`, `grep`, `df` and `ps` run without asking (in production sessions too). Other commands and file transfers still ask |
+| Ask only for risky actions | Asks only for production (prod) sessions, commands that look dangerous, opening sessions and copying between sessions; **other commands and file transfers run without asking**. A command that writes or deletes files also runs as is when it is not on the danger list, so use this only for servers you can hand over |
+
+- The level a session starts with follows **Default control level per environment** in Settings > AI connection. For example: production (prod) "type on the input line only", development (dev) "run read-only commands without asking".
+- "Read-only commands" are only the commands and options on DariTerm's built-in list. A command that contains `>`, `$` or `*`, has an option that is not on the list, or mentions a name such as `.ssh`, `password` or `.env` asks as usual. `systemctl status` and `journalctl` count only with `--no-pager`.
+- Read-only commands joined with `|`, `;` or `&&` (`ls; df -h | tail`) are not asked when every joined command is read-only. If any one is not (`ls; rm x`), it asks.
+- It works in SSH sessions only (DariTerm must be able to confirm the shell is at its prompt). Local terminals, Telnet and serial sessions ask as usual.
+
+#### Masking secrets
+
+**Mask secrets in output given to AI** in Settings > AI connection (on by default) replaces passwords, tokens and keys printed on screen with `***` before they are given to the AI tool. The terminal screen and log files are not changed.
+
+- Hidden: name=value pairs such as `password=…` and `token: …`, the `Authorization` header, passwords inside URLs (`user:***@host`), options such as `--password …`, AWS, GitHub and Slack token shapes, and private key blocks.
+- Regular expressions entered in **More patterns to mask**, one per line, are hidden too. Example: `CUST-\d{6}`
+- **Only common shapes are caught.** A value printed without a name, or re-encoded with `base64` or `od`, is not hidden. It is still safer not to show AI the panes where you work with secrets.
+
 ### Good to know
 
 - Connections are accepted **only from this PC** (127.0.0.1). Other PCs cannot connect, and the token in the registration command must match. Do not show the command to others. If it leaked, click [New token] and register again.
 - **Only sessions with Show to AI turned on** can be read. Turning on **Show all sessions to AI** in Settings makes every open session readable.
-- For a session shown to AI, **the text on its screen is passed as is** to the AI tool. If you printed a secret on screen, for example with `cat .env`, that is read too. Do not turn it on for panes where you do such work.
+- For a session shown to AI, **the text on its screen is passed as is** to the AI tool. Secret hiding replaces common shapes with `***` but does not catch everything — do not turn it on for panes where you print secrets on screen, for example with `cat .env`.
 - Text coming from a server may contain sentences meant to trick the AI. DariTerm itself only allows reading, but keep the AI tool's confirmation prompts on so it does not act on such sentences elsewhere.
-- Output is collected in memory **from the moment you enable** the AI connection, the most recent **5,000 lines** per session. Older output is read from the output log file — turn it on in Settings > Logs and the AI tool can find the file. Turning the AI connection off deletes the collected lines.
+- Output is collected in memory **from the moment you enable** the AI connection, the most recent **5,000 lines** per session. The earlier output still on screen (scrollback) at that moment is handed over too. Older output is read from the output log file — turn it on in Settings > Logs and the AI tool reads and searches that file. Turning the AI connection off deletes the collected lines.
 - Colors (ANSI) are removed; only text is passed. The screens of full-screen programs such as vim, less or top are skipped and replaced by a single marker line.
 - In a Windows local terminal (PowerShell), the prompt in front of a command line (`PS C:\…>`) may be missing because of how the input line is redrawn. The command you typed and its output are passed as they are.
 - While DariTerm is **locked**, nothing can be read. While DariTerm is not running, the AI tool cannot connect.
@@ -633,7 +662,7 @@ Settings (the gear) are saved as soon as you change them.
 | File transfer | Server folder for uploaded images, upload cleanup, temp folder for server-to-server copy, ZMODEM |
 | Connection | Reconnect when disconnected, restore last layout, server monitor interval, merged log lines kept |
 | Logs | Output log and its options |
-| AI connection | Letting AI tools such as the claude CLI read session output (MCP), port, registration command, Let AI control sessions, Ask before acting |
+| AI connection | Letting AI tools such as the claude CLI read session output (MCP), port, registration command, Let AI control sessions, default control level per environment, masking secrets |
 ::: win
 | git sync / Security / Backup / About | Sync; auto lock, Windows sign-in, saved accounts; backup; version, license, update check |
 :::

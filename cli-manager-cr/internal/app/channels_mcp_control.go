@@ -20,6 +20,7 @@ import (
 	"dariterm/internal/monitor"
 	"dariterm/internal/outbuf"
 	"dariterm/internal/session"
+	"dariterm/internal/sftpfs"
 	"dariterm/internal/sshconn"
 )
 
@@ -45,23 +46,36 @@ var (
 )
 
 // allowControl 은 세션에 "AI 제어 허용"을 켠다. 설정에서 제어를 켜 두지 않았거나 세션이 없으면 오류. 보이기도 함께 켠다.
-func (pState *mcpState) allowControl(szId string) error {
-	if _, errGet := pState.pService.pSessions.Get(szId); errGet != nil {
+// szLevel 이 빈 글자면 그 세션의 환경에 정해 둔 기본 수준으로 한다(이미 켜진 세션이면 지금 수준 그대로) (D226).
+func (pState *mcpState) allowControl(szId string, szLevel string) error {
+	pSession, errGet := pState.pService.pSessions.Get(szId)
+	if errGet != nil {
 		return errGet
 	}
+	szEnv := pSession.Snapshot().M_szEnv
 	pState.mtxData.Lock()
 	if !pState.cfg.M_bEnabled || !pState.cfg.M_bControl {
 		pState.mtxData.Unlock()
 		return i18n.NewError("be.mcp.controlOff")
 	}
+	if szLevel == "" {
+		if szLevel = pState.mLevel[szId]; !pState.mControl[szId] || szLevel == "" {
+			szLevel = pState.envLevelLocked(szEnv)
+		}
+	}
+	if szLevel != pState.mLevel[szId] {
+		delete(pState.mTrusted, szId) // 수준을 바꾸면 "다시 묻지 않기"로 믿어 둔 명령도 지운다
+	}
 	pState.mShared[szId] = true
 	pState.mControl[szId] = true
+	pState.mLevel[szId] = szLevel
 	pState.mtxData.Unlock()
 	// 그 사이에 세션이 닫혔으면(닫기가 표시를 먼저 지웠다) 방금 넣은 표시를 거둔다.
 	if _, errGet := pState.pService.pSessions.Get(szId); errGet != nil {
 		pState.mtxData.Lock()
 		delete(pState.mShared, szId)
 		delete(pState.mControl, szId)
+		delete(pState.mLevel, szId)
 		pState.mtxData.Unlock()
 		return errGet
 	}
@@ -90,7 +104,7 @@ func (pState *mcpState) ControlEnabled() bool {
 }
 
 func (pState *mcpState) OutputSince(szSessionId string, i64After int64) []outbuf.Line {
-	return pState.pBuf.Since(szSessionId, i64After)
+	return pState.maskLines(pState.pBuf.Since(szSessionId, i64After))
 }
 
 // shellStater 는 셸의 현재 폴더와 앞쪽 상태를 한 번에 알려 주는 세션 전송이다(SSH).
@@ -169,7 +183,9 @@ var g_slMcpDangerExtra = func() []*regexp.Regexp {
 		// 내려받아 실행·밖으로 내보내기의 길: 받기·보내기 옵션, 네트워크 도구, 스크립트 실행.
 		`\b(curl|wget)\b.*\s(-[a-z]*[otfd]|--(output|remote-name|upload-file|form|data|post-file))`,
 		`(^|[\s/\\])(nc|ncat|netcat|socat|scp|sftp|ftp|tftp|rsync|ssh|telnet)(\.exe)?\s`,
-		`(^|\s)(\S*[/\\])?(sh|bash|zsh|ksh|dash|fish|csh|tcsh|source|\.|python[\d.]*|perl|ruby|node|php|lua|pwsh|powershell|cmd|wscript|cscript|mshta|rundll32|regsvr32)(\.exe)?\s+\S`,
+		`(^|\s)(\S*[/\\])?(sh|bash|zsh|ksh|dash|fish|csh|tcsh|source|python[\d.]*|perl|ruby|node|php|lua|pwsh|powershell|cmd|wscript|cscript|mshta|rundll32|regsvr32)(\.exe)?\s+\S`,
+		// `. 파일`(source)은 명령 자리(줄 처음, 잇는 글자 뒤)에 있을 때만 본다 — `grep -c . 파일` 의 `.` 은 패턴이다 (D231).
+		`(^|[;&|({])\s*\.\s+\S`,
 		`\b(stop-computer|restart-computer|clear-content|set-content|out-file|stop-process|stop-service|invoke-expression|iex|invoke-webrequest|iwr|start-process)\b`,
 		// 장비(스위치·라우터) 명령과 운영 도구.
 		`^\s*(reload|write\s+erase|erase\s|delete\s|conf(igure)?\s+t)`, `\bcopy\s+\S+\s+startup-config\b`,
@@ -233,9 +249,19 @@ func (pState *mcpState) Dangerous(szCommand string) bool {
 // 답이 없거나(시한 g_durMcpApproveWait·요청 취소·창 닫힘) 해석할 수 없으면 승인하지 않는다.
 func (pState *mcpState) Approve(ctx context.Context, approval mcpserver.Approval) mcpserver.Decision {
 	bProd := approval.M_szEnv == g_cszEnvProd
-	bOpen := approval.M_szAction == mcpserver.G_cszActionOpen
+	// 세션 열기와 세션 간 전송(D228)은 언제나 묻는다.
+	bOpen := approval.M_szAction == mcpserver.G_cszActionOpen || approval.M_szAction == mcpserver.G_cszActionTransfer
+	// Ctrl+C 보내기(D223): AI 가 run_command 로 띄운 명령을 멈추는 것이면 운영 환경 세션에서만 묻는다 — 끝나지 않는 명령을 멈추는 일이
+	// 승인 창에 막히지 않게. 그 밖(사용자가 띄운 프로그램일 수 있다)은 "실행 전에 묻기"를 꺼도 묻는다.
+	bInterrupt := approval.M_szAction == mcpserver.G_cszActionInterrupt
+	if bInterrupt && !bProd && approval.M_bOwnJob {
+		return mcpserver.G_ciDecisionOwnJob
+	}
+	bOpen = bOpen || bInterrupt
 	pState.mtxData.Lock()
-	bConfirm := !pState.cfg.M_bNoConfirm
+	// 묻기는 그 세션의 제어 수준이 정한다 (D229): auto 만 "위험한 것만 묻기"이고, ask·query·type 은 여기까지 온 일을 모두 묻는다
+	// (query 수준의 조회 명령·폴더 목록·파일 읽기는 도구가 여기로 보내지 않는다).
+	bConfirm := pState.mLevel[approval.M_szSessionId] != mcpserver.G_cszLevelAuto
 	// "다시 묻지 않기"는 세션 전체가 아니라 승인한 명령의 첫 낱말(프로그램 이름)에만 남긴다 — `ls` 를 믿는다고 `curl`·`sh` 까지 믿지 않는다.
 	szWord := firstWord(approval.M_szDetail)
 	bTrusted := approval.M_szSessionId != "" && szWord != "" && pState.mTrusted[approval.M_szSessionId][szWord]
@@ -246,8 +272,13 @@ func (pState *mcpState) Approve(ctx context.Context, approval mcpserver.Approval
 	bRememberKind := approval.M_szAction == mcpserver.G_cszActionRun && !approval.M_bNoRemember && szWord != "" && !wrapperWord(szWord) &&
 		!pState.localSession(approval.M_szSessionId)
 	// 낱말을 돌려 쓴 명령(`r''m`, `/bin/r?`)은 위험 판정을 믿을 수 없다 — "실행 전에 묻기"가 꺼져 있어도 묻는다.
-	if !bOpen && !bProd && !approval.M_bDanger && !approval.M_bObscured && (!bConfirm || (bTrusted && bRememberKind)) {
-		return mcpserver.G_ciDecisionApproved
+	if !bOpen && !bProd && !approval.M_bDanger && !approval.M_bObscured {
+		if !bConfirm {
+			return mcpserver.G_ciDecisionLevel
+		}
+		if bTrusted && bRememberKind {
+			return mcpserver.G_ciDecisionTrusted
+		}
 	}
 	bCanRemember := bConfirm && !bProd && !approval.M_bDanger && bRememberKind
 	rawAnswer, bOk := pState.pService.pRouter.Asker().AskCtx(ctx, "mcpApprove", map[string]any{
@@ -260,6 +291,7 @@ func (pState *mcpState) Approve(ctx context.Context, approval mcpserver.Approval
 		"toProgram":    approval.M_bToProgram,
 		"canRemember":  bCanRemember,
 		"rememberWord": szWord,
+		"exitMark":     approval.M_bExitMark,
 	}, g_durMcpApproveWait)
 	if !bOk {
 		return mcpserver.G_ciDecisionNoAnswer
@@ -445,6 +477,84 @@ func (pState *mcpState) Download(szSessionId string, slRemote []string, szLocalD
 		return fmt.Errorf("only %d of %d item(s) arrived in %s; the rest failed or were cancelled (see DariTerm's transfer list)", iArrived, len(slRemote), szLocalDir)
 	}
 	return nil
+}
+
+// Transfer 는 한 세션의 파일·폴더를 다른 세션의 폴더로 보낸다 (D228). 이 PC 의 임시 폴더로 받은 뒤 올리고, 끝나면 임시 폴더를 지운다.
+// 두 전송 모두 파일 패널의 전송 큐를 쓴다(진행은 전송 목록에 보인다). 임시 폴더 밖을 건드리는 경로(링크·이름에 든 경로 글자)는 거절한다.
+func (pState *mcpState) Transfer(szFromId string, slRemote []string, szToId string, szRemoteDir string) ([]string, error) {
+	if pState.localSession(szFromId) || pState.localSession(szToId) {
+		return nil, errors.New("a local terminal cannot take part in a session-to-session transfer")
+	}
+	svcFrom, errFrom := pState.pService.sftpFor(szFromId)
+	if errFrom != nil {
+		return nil, errFrom
+	}
+	svcTo, errTo := pState.pService.sftpFor(szToId)
+	if errTo != nil {
+		return nil, errTo
+	}
+	if !svcTo.Fs.IsDir(szRemoteDir) {
+		return nil, errors.New("the target is not an existing folder: " + szRemoteDir)
+	}
+	szTmp, errTmp := os.MkdirTemp("", "dariterm-xfer-")
+	if errTmp != nil {
+		return nil, errTmp
+	}
+	defer os.RemoveAll(szTmp)
+	slRoots := []string{strings.ToLower(filepath.Clean(szTmp))}
+	if szReal, errReal := realPath(szTmp); errReal == nil {
+		slRoots = append(slRoots, strings.ToLower(szReal))
+	}
+	szSep := string(filepath.Separator)
+	// 받는 자리·올릴 원본이 모두 임시 폴더 안이어야 한다(링크를 푼 꼴까지).
+	fnGuard := func(szPath string) error {
+		slForms, errForms := guardForms(szPath)
+		if errForms != nil {
+			return errForms
+		}
+		for _, szForm := range slForms {
+			szLow := strings.ToLower(szForm)
+			bInside := false
+			for _, szRoot := range slRoots {
+				if szLow == szRoot || strings.HasPrefix(szLow, szRoot+szSep) {
+					bInside = true
+					break
+				}
+			}
+			if !bInside {
+				return errors.New("the path leaves the temporary transfer folder: " + szPath)
+			}
+		}
+		return nil
+	}
+	if _, errDown := svcFrom.DownloadPathsGuarded(slRemote, szTmp, fnGuard); errDown != nil {
+		return nil, errDown
+	}
+	slEntries, errRead := os.ReadDir(szTmp)
+	if errRead != nil {
+		return nil, errRead
+	}
+	// 내려받기는 파일 하나하나의 실패를 오류로 돌려주지 않는다 — 온 항목 수로 본다.
+	if len(slEntries) < len(slRemote) {
+		return nil, fmt.Errorf("only %d of %d item(s) could be read from the source session; nothing was copied (see DariTerm's transfer list)", len(slEntries), len(slRemote))
+	}
+	// 받다 만 조각 파일이 남아 있으면(전송 실패) 그것을 올리지 않고 끝낸다.
+	bPartial := false
+	_ = filepath.WalkDir(szTmp, func(_ string, entry os.DirEntry, errWalk error) error {
+		if errWalk == nil && strings.Contains(entry.Name(), sftpfs.G_cszPartMark) {
+			bPartial = true
+			return filepath.SkipAll
+		}
+		return nil
+	})
+	if bPartial {
+		return nil, errors.New("a file could not be read completely from the source session; nothing was copied (see DariTerm's transfer list)")
+	}
+	slLocal := make([]string, 0, len(slEntries))
+	for _, entry := range slEntries {
+		slLocal = append(slLocal, filepath.Join(szTmp, entry.Name()))
+	}
+	return svcTo.UploadPathsGuarded(slLocal, szRemoteDir, fnGuard)
 }
 
 // localSession 은 그 세션이 로컬 터미널인지다(파일 도구가 이 PC 의 파일을 다룬다).
@@ -691,7 +801,7 @@ func (pState *mcpState) OpenSession(ctx context.Context, szHostId string) (mcpse
 	if infoOpened.M_pszHostId == nil || *infoOpened.M_pszHostId != szHostId {
 		return mcpserver.Session{}, errors.New("the DariTerm window opened a different session")
 	}
-	if errAllow := pState.allowControl(answer.SessionId); errAllow != nil {
+	if errAllow := pState.allowControl(answer.SessionId, ""); errAllow != nil { // 수준은 그 서버의 환경에 정해 둔 기본값 (D226)
 		return mcpserver.Session{}, errAllow
 	}
 	pState.emit()

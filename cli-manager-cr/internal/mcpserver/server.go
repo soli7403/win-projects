@@ -45,6 +45,10 @@ type Session struct {
 	M_szEnv      string
 	// M_bControl 은 사용자가 이 세션에 "AI 제어 허용"을 켰는지다 (D220). 설정의 제어 허용이 꺼져 있으면 언제나 false.
 	M_bControl bool
+	// M_szLevel 은 그 제어의 수준이다 (G_cszLevel…, D226). M_bControl 이 false 면 빈 글자.
+	M_szLevel string
+	// M_bMasked 는 이 세션의 출력에서 비밀값을 가려 내주는지다 (D227).
+	M_bMasked bool
 }
 
 // Host 는 저장된 서버 하나다. 비밀값(비밀번호·키·보관함 항목·로그인 스크립트·메모)은 싣지 않는다.

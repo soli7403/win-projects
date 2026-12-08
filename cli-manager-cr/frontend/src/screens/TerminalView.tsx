@@ -10,7 +10,8 @@ import { getBackend, errorMessage } from '../ipc/backend';
 import { useApp } from '../state/app';
 import { useUi } from '../state/ui';
 import { useWorkspace } from '../state/workspace';
-import { sessionsIn, findPane, type LayoutNode } from '../lib/layout';
+import { sessionsIn, findPane, paneIds, type LayoutNode } from '../lib/layout';
+import { setScrollbackProvider } from '../state/mcp';
 import { matchesDangerous, LineTracker, pasteLineCount } from '../lib/termGuard';
 import { decodeOsc52 } from '../lib/osc52';
 import { activeShortcut } from '../state/shortcuts';
@@ -36,6 +37,42 @@ interface Props {
 
 /** 칸 id → xterm 인스턴스. 칸 우클릭 메뉴가 복사·모두 선택·화면 지우기에 쓴다. */
 export const termHandles = new Map<string, Terminal>();
+
+/** AI 연결에 넘기는 지난 출력의 줄 수 상한(터미널 하나). */
+const SCROLLBACK_SEED_MAX = 5000;
+
+/**
+ * 터미널에 남아 있는 지난 출력(보통 화면 버퍼)을 줄 배열로 만든다 (D224). 화면 폭에 걸려 접힌 줄은 한 줄로 잇고, 끝의 빈 줄은 뺀다.
+ * 전체 화면 프로그램(vi 등)의 대체 화면은 넣지 않는다.
+ */
+export function scrollbackLines(term: Terminal, max = SCROLLBACK_SEED_MAX): string[] {
+  const buf = term.buffer.normal;
+  const out: string[] = [];
+  for (let i = 0; i < buf.length; i++) {
+    const line = buf.getLine(i);
+    if (!line) continue;
+    // 다음 줄로 접혀 이어지는 줄은 오른쪽 빈칸도 글의 일부다.
+    const text = line.translateToString(!buf.getLine(i + 1)?.isWrapped);
+    if (line.isWrapped && out.length > 0) out[out.length - 1] += text;
+    else out.push(text);
+  }
+  while (out.length > 0 && out[out.length - 1].trim() === '') out.pop();
+  return out.slice(-max);
+}
+
+// AI 연결이 듣기 시작할 때 열려 있는 터미널의 지난 출력을 넘긴다 (state/mcp.ts 가 부른다).
+setScrollbackProvider(() => {
+  const ws = useWorkspace.getState();
+  const out: { sessionId: string; lines: string[] }[] = [];
+  for (const tab of ws.tabs) {
+    for (const paneId of paneIds(tab.root)) {
+      const term = termHandles.get(paneId);
+      const sessionId = findPane(tab.root, paneId)?.sessionId;
+      if (term && sessionId) out.push({ sessionId, lines: scrollbackLines(term) });
+    }
+  }
+  return out;
+});
 
 /** 메뉴의 "모두 선택". 사용자가 고른 선택이므로 "선택하면 자동 복사"가 켜져 있으면 복사한다
  *  (자동 복사는 마우스 선택에만 반응하므로 여기서 따로 한다, KI-011). */

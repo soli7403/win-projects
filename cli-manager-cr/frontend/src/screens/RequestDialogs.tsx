@@ -145,7 +145,7 @@ function McpApproveView({ req, onAnswer, onCancel }: { req: Extract<UiRequest, {
   const answerFor = useRequests((s) => s.answerFor);
   void onAnswer;
   const reply = (ok: boolean) => answerFor(req.requestId, { ok, remember: ok && req.canRemember && remember });
-  const bodies = { type: 'mcp.approve.type', run: 'mcp.approve.run', list: 'mcp.approve.list', read: 'mcp.approve.read', upload: 'mcp.approve.upload', download: 'mcp.approve.download', open: 'mcp.approve.open', close: 'mcp.approve.close' } as const;
+  const bodies = { type: 'mcp.approve.type', run: 'mcp.approve.run', list: 'mcp.approve.list', read: 'mcp.approve.read', upload: 'mcp.approve.upload', download: 'mcp.approve.download', open: 'mcp.approve.open', close: 'mcp.approve.close', interrupt: 'mcp.approve.interrupt', transfer: 'mcp.approve.transfer' } as const;
   const body = bodies[req.action as keyof typeof bodies] ?? bodies.run;
   const prod = req.env === 'prod';
   const warn = prod || req.danger;
@@ -168,6 +168,7 @@ function McpApproveView({ req, onAnswer, onCancel }: { req: Extract<UiRequest, {
         {prod && <div className="notice danger" role="note" data-testid="mcp-approve-prod">{t('mcp.approve.prod')}</div>}
         {req.danger && <div className="notice danger" role="note" data-testid="mcp-approve-danger">{t('mcp.approve.danger')}</div>}
         {req.toProgram && <div className="notice info" role="note" data-testid="mcp-approve-program">{t('mcp.approve.toProgram')}</div>}
+        {req.exitMark && <div className="faint" role="note" data-testid="mcp-approve-exitmark">{t('mcp.approve.exitMark')}</div>}
         {req.canRemember && (
           <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
             <input type="checkbox" data-testid="mcp-remember" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
