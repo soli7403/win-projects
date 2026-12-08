@@ -7,7 +7,7 @@ import { findPane } from '../lib/layout';
 import { formatBytes, transferPercent } from '../lib/sftpPath';
 import { DEFAULT_SORT, nextSort, sortEntries, type SortKey, type SortState } from '../lib/sftpSort';
 import { useCopyJobs } from '../state/copyJobs';
-import { lastDir, isFileDrag, startFileDrag, dropFiles } from './fileDrag';
+import { lastDir, isFileDrag, startFileDrag, dropFiles, shellDir } from './fileDrag';
 import { isActiveTransfer, useTransfers, type TransferInfo } from '../state/transfers';
 import { SftpList } from './SftpList';
 import * as ops from './sftpOps';
@@ -74,6 +74,8 @@ export function SftpPanel({ group, onClose }: { group?: 0 | 1; onClose?: () => v
   /** 끌어 놓기 중인 대상 폴더와 종류(패널 항목 끌기면 file) */
   const [drop, setDrop] = useState<{ dir: string; file: boolean } | null>(null);
   const reqSeq = useRef(0);
+  /** 패널을 막 열었는지(이 컴포넌트가 새로 그려진 뒤 첫 목록) — 그때는 셸의 현재 폴더로 연다 (D218). */
+  const freshOpen = useRef(true);
   const stRef = useRef(st);
   stRef.current = st;
 
@@ -84,9 +86,22 @@ export function SftpPanel({ group, onClose }: { group?: 0 | 1; onClose?: () => v
     setSt((x) => ({ ...x, loading: true, error: null }));
     try {
       // 빈 경로는 백엔드가 시작 폴더(로컬 터미널의 시작 폴더, 서버는 홈)로 연다.
-      const want = target ?? lastPath.get(s) ?? '';
-      const listing = await ops.sftpList(s, want);
+      let listing: Awaited<ReturnType<typeof ops.sftpList>>;
+      if (target !== null) {
+        listing = await ops.sftpList(s, target);
+      } else {
+        // 처음 폴더(file-panel.md §1, D218): 패널을 막 열었거나 이 세션을 본 적이 없으면 셸의 현재 폴더,
+        // 그 밖(열린 채 다른 세션에서 돌아옴·다시 연결됨)에는 마지막으로 본 폴더. 모르면 마지막 폴더 → 시작 폴더.
+        const last = lastPath.get(s) ?? '';
+        const cwd = freshOpen.current || !last ? await shellDir(s) : '';
+        if (seq !== reqSeq.current) return;
+        // 셸의 폴더를 못 열면(읽기 권한 없음 등) 전 규칙으로 연다.
+        const viaCwd = cwd && cwd !== last ? await ops.sftpList(s, cwd).catch(() => null) : null;
+        listing = viaCwd ?? (await ops.sftpList(s, last));
+      }
       if (seq !== reqSeq.current) return;
+      // 첫 목록이 뜬 뒤에야 "막 열었음"을 내린다(버려진 요청이 내리면 다음 요청이 마지막 폴더로 열린다).
+      freshOpen.current = false;
       lastPath.set(s, listing.path);
       setPathDraft(listing.path);
       setSt({

@@ -38,6 +38,50 @@ type sftpExecer interface {
 	ExecOutput(szCommand string) ([]byte, error)
 }
 
+// shellCwder 는 터미널 셸의 현재 폴더를 알 수 있는 세션 전송이다 (D217).
+// SSH 는 exec 채널로 서버에서 읽고(sshconn.ShellCwd), Windows 로컬 터미널은 셸 프로세스에서 읽는다(transport.LocalConn.ShellCwd).
+type shellCwder interface {
+	ShellCwd() (string, bool)
+}
+
+// shellCwd 는 sftp.cwd 채널이다: 그 세션의 터미널 셸이 지금 있는 폴더(파일 패널에서 쓰는 경로)를 돌려준다.
+// 파일 패널의 항목을 터미널 칸·탭에 놓을 때의 대상 폴더다 (file-panel.md §2.3·§2.6).
+//   - 로컬 터미널: 화면이 프롬프트에서 읽어 준 폴더(szHint)가 실제로 있는 폴더면 그것, 아니면 셸 프로세스에서 읽은 폴더.
+//   - SSH: 서버에서 읽은 폴더(szHint 는 쓰지 않는다).
+//
+// 알 수 없거나(/proc 이 없는 서버, 채널 거부, 시간 초과, 프롬프트를 바꾼 PowerShell 등) 파일 패널로 열 수 없는 폴더면 빈 글자
+// — 화면은 전 규칙(마지막으로 본 폴더 → 시작 폴더)으로 넘어간다. 오류를 내지 않는다.
+func (pService *Service) shellCwd(szId string, szHint string) string {
+	pSession, errGet := pService.pSessions.Get(szId)
+	if errGet != nil {
+		return ""
+	}
+	svc, errSvc := pService.sftpFor(szId)
+	if errSvc != nil {
+		return ""
+	}
+	if szHint = strings.TrimSpace(szHint); szHint != "" && svc.Fs.Backend().IsLocal() && filepath.IsAbs(szHint) && svc.Fs.IsDir(szHint) {
+		return normalDir(svc, szHint)
+	}
+	cwder, bOk := pSession.Transport().(shellCwder)
+	if !bOk {
+		return ""
+	}
+	szDir, bKnown := cwder.ShellCwd()
+	if !bKnown || !svc.Fs.IsDir(szDir) {
+		return ""
+	}
+	return normalDir(svc, szDir)
+}
+
+// normalDir 은 폴더 경로를 파일 패널의 목록이 쓰는 모양으로 맞춘다(같은 폴더인지 견줄 수 있게). 못 하면 그대로.
+func normalDir(svc *sftpfs.Service, szDir string) string {
+	if szNorm, errNorm := svc.Fs.Normalize(szDir); errNorm == nil && szNorm != "" {
+		return szNorm
+	}
+	return szDir
+}
+
 // resumeAsk 는 이어 보내기 질문을 ui.request(kind `resume`·`verify`)로 묻는 함수를 만든다 (spec/ipc.md §3, D176).
 // 답이 없거나(닫기·10분 지남) 해석할 수 없으면 빈 답 — 그 파일을 멈추고 임시 파일을 남긴다.
 func (pService *Service) resumeAsk(szSessionTitle string) sftpfs.ResumeAskFunc {
@@ -244,6 +288,17 @@ func (pService *Service) registerSftp() {
 		}
 		return svc.UploadPaths(slLocal, szRemoteDir)
 	}))
+	pRouter.Handle("sftp.cwd", func(slArgs []json.RawMessage) (any, error) {
+		szId, errId := argString(slArgs, 0)
+		if errId != nil {
+			return nil, errId
+		}
+		szHint := ""
+		if len(slArgs) > 1 {
+			szHint, _ = argString(slArgs, 1)
+		}
+		return pService.shellCwd(szId, szHint), nil
+	})
 	pRouter.Handle("sftp.copy", pService.startCopy)
 	pRouter.Handle("sftp.cancelCopy", func(slArgs []json.RawMessage) (any, error) {
 		szJob, errJob := argString(slArgs, 0)

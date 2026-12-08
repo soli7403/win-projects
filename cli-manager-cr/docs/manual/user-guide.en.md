@@ -116,13 +116,13 @@ Tick what you want and click **Import N**. Passwords are not imported; enter eac
 ## 8. Transfer files (SFTP)
 
 1. Connect over SSH, then press **Ctrl+Shift+S** (or the top-right icon).
-2. The server's files appear on the right:
+2. The server's files appear on the right, opened in **the folder the terminal is in** (wherever you `cd`'d to) — local terminals too; when that cannot be read, the folder you last viewed (or home):
    - **Upload**: drag files from Explorer onto the list
    - **Download / edit**: right-click a file → Download / "Edit with an app on this PC" (saving uploads it automatically)
    - **Preview**: double-click a file
    - **Sort**: click Name, Size, or Modified above the list; click again to reverse (folders stay on top)
    - **Move terminal to this folder (cd)**
-3. **Server-to-server copy**: drag a file from one server's tab to another server's tab. Progress appears in the copy list at the bottom of the window.
+3. **Server-to-server copy**: drag a file from one server's tab to another server's tab. Progress appears in the copy list at the bottom of the window. Dropping on a terminal (or a tab) copies into the folder that terminal is in (wherever you `cd`'d to) — this works on Linux servers and in local terminals (PowerShell, Command Prompt); when the folder cannot be read, files go to the folder you last viewed in that terminal's file list (or home).
 4. **If a transfer drops or is cancelled**: an existing file with the same name on the receiving side keeps its old content (DariTerm writes to a temporary `name.dtpart-xxxxxxxx` and renames it only when done). If a network drop leaves the temporary file behind, **send the same file to the same place again and DariTerm asks "Resume / Start over"** — it first checks that the end of the partial file matches the source, and verifies the finished file with a checksum (partial files of 1 MB or less simply start over). Server-to-server copies do not resume.
 5. **Cancel a transfer**: [Cancel] in the transfer list. The temporary file is deleted and the remaining files started with it are not sent.
 

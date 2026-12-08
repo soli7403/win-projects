@@ -170,6 +170,13 @@ func TestSessionOpenAskAndEchoThroughIPC(t *testing.T) {
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
+	// 셸의 현재 폴더를 읽을 수 없으면(이 서버는 exec 채널을 주지 않는다) sftp.cwd 는 오류 없이 빈 글자다
+	// — 화면은 전 규칙(마지막으로 본 폴더 → 시작 폴더)으로 넘어간다. 없는 세션도 같다 (file-panel.md §2.6, D217).
+	for _, szId := range []string{info.M_szId, "no-such-session"} {
+		if szCwd, errCwd := pRouter.Invoke("sftp.cwd", `["`+szId+`"]`); errCwd != nil || szCwd != `""` {
+			t.Fatalf("sftp.cwd(%s) = %s %v, 기대 빈 글자", szId, szCwd, errCwd)
+		}
+	}
 	_, _ = pRouter.Invoke("session.close", `["`+info.M_szId+`"]`)
 }
 

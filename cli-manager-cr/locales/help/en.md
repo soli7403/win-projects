@@ -296,7 +296,7 @@ In the right-click menu of a serial pane (while connected).
 ## File transfer (SFTP) {#sftp}
 
 1. Connect with SSH, then press **Ctrl+Shift+S** (or the top-right icon).
-2. The server's files appear on the right.
+2. The server's files appear on the right. The list opens in **the folder the terminal is in** (wherever you `cd`'d to) — local terminals too; when that cannot be read, it opens the folder you last viewed (or home).
 ::: win
    - Upload: drag files from Explorer onto the list
 :::
@@ -308,6 +308,8 @@ In the right-click menu of a serial pane (while connected).
    - Sort: click the Name, Size or Modified header (folders stay on top)
    - [Move terminal to this folder]: `cd` to the folder you are viewing
 3. **Server-to-server copy**: drag files from one server tab to another; progress appears in the copy list at the bottom.
+   - **Dropping on a terminal (or a tab) copies into the folder that terminal is in** — wherever you `cd`'d to (inside tmux, the folder of the tmux pane you are looking at). This works on Linux servers and in local terminals on Windows (PowerShell, Command Prompt); when the folder cannot be read, files go to the folder you last viewed in that terminal's file list (or home).
+   - Dropping on a folder in the file list copies into that folder; dropping on empty space copies into the folder the list shows.
 4. While transferring, files are written under a temporary name `name.dtpart-xxxxxxxx` and renamed when done, so an interrupted transfer leaves the original file intact.
 5. **[Cancel]** in the transfer list stops an upload or download. The temporary file is deleted and the remaining files started with it are not sent.
 

@@ -283,6 +283,11 @@ interface KeptTerm {
 }
 const keptTerms = new Map<string, KeptTerm>();
 
+/** 세션의 터미널(다른 탭에 가려 화면에 없어도 살아 있다). 없으면 undefined. 화면의 프롬프트를 읽는 데 쓴다 (file-panel.md §2.6). */
+export function termOfSession(sessionId: string): Terminal | undefined {
+  return keptTerms.get(sessionId)?.term;
+}
+
 /** WebGL 렌더러를 붙인다. 만들 수 없으면(소프트웨어 렌더링·RDP 등) 조용히 DOM 렌더러를 유지하고,
  *  쓰다가 컨텍스트를 잃으면 애드온을 버려 DOM 렌더러로 돌아간다 (behavior/session.md §8 렌더러). */
 function attachWebgl(t: Terminal): void {

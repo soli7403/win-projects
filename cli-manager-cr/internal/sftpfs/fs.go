@@ -89,6 +89,15 @@ func (pFs *Fs) Start() (string, error) {
 	return pFs.Home()
 }
 
+// IsDir 는 그 경로가 이 파일시스템에서 열 수 있는 폴더인지다 (없거나 볼 수 없으면 false).
+func (pFs *Fs) IsDir(szPath string) bool {
+	if szPath == "" {
+		return false
+	}
+	info, errStat := pFs.be.Stat(szPath)
+	return errStat == nil && info.IsDir()
+}
+
 // Normalize 는 경로를 정한다: 빈 값은 시작 폴더, "~"·"~/..."·"~\..." 는 홈 기준으로 바꾼다.
 func (pFs *Fs) Normalize(szPath string) (string, error) {
 	if szPath == "" {

@@ -258,6 +258,8 @@ export function createFakeSftp(deps: FakeSftpDeps): Record<string, (args: unknow
       }
       return out;
     },
+    // 터미널 셸의 현재 폴더(file-panel.md §2.6, D217): 가짜 백엔드에는 셸이 없어 늘 "모름" — 화면은 마지막으로 본 폴더로 넘어간다.
+    'sftp.cwd': () => '',
     // 끌어 놓기 복사(file-panel.md §3): 세션 → 세션. 진행은 copyjob.update 로 창 맨 아래 복사 목록에 간다.
     'sftp.copy': ([srcId, paths, dstId, dir, overwrite]) => {
       const src = sshSession(srcId);
