@@ -1,7 +1,7 @@
 // SFTP 탭: 포커스 세션 대상, 상태 안내, 도구 막대, 목록, 끌어 놓기, 전송 목록.
 // 근거: spec/ui/sftp-snippets.md §2.1~§2.6, spec/protocols.md §3.
 import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
-import { AlertCircle, ArrowDown, ArrowUp, ArrowUpFromLine, Ban, Check, CircleAlert, FolderPlus, FolderTree, House, RefreshCw, SquareTerminal, Upload, X } from 'lucide-react';
+import { AlertCircle, ArrowDown, ArrowUp, ArrowUpFromLine, Ban, Check, CircleAlert, FolderPlus, FolderTree, GitCompareArrows, House, RefreshCw, SquareTerminal, Upload, X } from 'lucide-react';
 import { useWorkspace, type SessionEntry } from '../state/workspace';
 import { findPane } from '../lib/layout';
 import { formatBytes, transferPercent } from '../lib/sftpPath';
@@ -14,6 +14,7 @@ import * as ops from './sftpOps';
 import type { Entry } from './sftpOps';
 import { errorMessage } from '../ipc/backend';
 import { useUi } from '../state/ui';
+import { liveMark, useCompareMark } from '../state/compareMark';
 // 이 파일은 t 를 전송 항목 변수 이름으로 쓰므로 번역 함수는 tr 로 가져온다(D75).
 import { t as tr } from '../i18n';
 
@@ -51,6 +52,9 @@ const EMPTY: State = { path: '', parent: '', sep: '/', local: false, home: '', e
 export function SftpPanel({ group, onClose }: { group?: 0 | 1; onClose?: () => void } = {}) {
   const sid = useFocusedSid(group);
   const entry: SessionEntry | undefined = useWorkspace((s) => (sid ? s.sessions[sid] : undefined));
+  // 비교 대상으로 지정한 것 (compare.md §2): 어느 패널에서 지정했든 열려 있는 모든 패널 아래에 보인다.
+  const mark = liveMark(useCompareMark((s) => s.mark), useWorkspace((s) => s.sessions));
+  const markTitle = useWorkspace((s) => (mark ? (s.sessions[mark.sessionId]?.info.title ?? '') : ''));
   const info = entry?.info;
   // SSH 는 SFTP, 로컬 터미널은 이 PC 파일시스템 (file-panel.md §1).
   const isLocal = info?.protocol === 'local';
@@ -361,6 +365,15 @@ export function SftpPanel({ group, onClose }: { group?: 0 | 1; onClose?: () => v
         </div>
       )}
 
+      {mark && (
+        <div className="sftp-cmpmark" data-testid="compare-mark" title={mark.path}>
+          <GitCompareArrows size={13} />
+          <span className="txt">{tr('compare.markLine', { name: mark.name, server: markTitle })}</span>
+          <button className="icon-btn small" title={tr('compare.unmark')} aria-label={tr('compare.unmark')} onClick={() => useCompareMark.getState().setMark(null)}>
+            <X size={12} />
+          </button>
+        </div>
+      )}
       {sid && transferList.length > 0 && <TransferBox items={transferList} />}
     </div>
   );

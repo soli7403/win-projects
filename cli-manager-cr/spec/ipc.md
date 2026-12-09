@@ -126,6 +126,30 @@
 | `sftp.uploadForPrompt` | id, 원본(`{kind: clipboardImage}` / `{kind: files, paths}` / `{kind: buffer, name, data}`) | 올린 원격 경로 배열 |
 | `local.saveForPrompt` | 원본 | 로컬 경로 배열 |
 
+### 편집·비교 (2026-12-09, D232·D233)
+
+동작은 behavior/editor.md · behavior/compare.md. **파일 참조**는 `{sessionId, path}`(둘 다 비면 안 된다), **한쪽 정보**는 `{sessionId, path, name, title, local, env?}`(`title` 세션 제목, `local` 이 PC 의 파일인지, `env` 세션 환경 — 운영이면 `prod`).
+**글 파일**은 `{text, encoding, eol, bad, mixedEol, sum, mtime, size, readOnly}` — `text` 는 줄 끝을 `\n` 으로 맞춘 글, `encoding` 은 읽은 인코딩(behavior/editor.md §3 의 값), `eol` 은 `lf`·`crlf`(많은 쪽), `bad` 는 읽을 수 없는 글자가 있었는지, `mixedEol` 은 줄 끝이 섞여 있었는지, `sum` 은 읽은 바이트의 SHA-256(16진 소문자 64자), `mtime` 은 수정 시각(밀리초), `size` 는 바이트, `readOnly` 는 소유자 쓰기 권한이 없는지.
+
+| 채널 | 인자 | 결과 |
+|---|---|---|
+| `editor.open` | 파일 참조 | 없음. 그 파일을 편집 창의 대기 목록에 넣고 창을 띄운(있으면 앞으로) 뒤 이벤트 `editor.request`. 폴더·10MB 초과·이진 파일·없는 파일·파일 패널을 못 쓰는 세션이면 오류(창을 띄우지 않는다) |
+| `editor.take` | | 한쪽 정보 배열 — 대기 목록을 가져가고 비운다(없으면 빈 배열). 편집 창 화면이 뜰 때와 `editor.request` 를 받을 때 부른다 |
+| `editor.dirty` | 수(정수) | 없음. 편집 창이 저장하지 않은 파일 수를 알린다(창·앱을 닫을 때 묻는 데 쓴다) |
+| `edit.encodings` | | `{encodings: [인코딩 값…], limit}` — 파일 인코딩 목록(보이는 순서)과 글 파일 한도(바이트) |
+| `edit.open` | 파일 참조, 인코딩(빈 문자열이면 자동 판정) | `{side: 한쪽 정보, file: 글 파일}`. 폴더·한도 초과·이진이면 오류 |
+| `edit.save` | 파일 참조, `{text, encoding, eol, check?, mtime?, size?, sum?, newOnly?}` | `{ok, conflict?, line?, char?, mtime?, size?, sum?, path?}`. `check` 가 참이면 지금 파일이 연 때와 같을 때만 쓴다 — `sum` 이 있으면 크기와 내용 해시로(크기가 `size` 와 다르거나 지금 내용의 SHA-256 이 `sum` 과 다르면 바뀐 것), 없으면 수정 시각·크기(`mtime`·`size`)로 본다. 다르거나 파일이 없으면 `conflict: "changed"`. 경로는 전체 경로여야 하고 `~`·`~/…` 는 홈으로 푼다(그 밖의 상대 경로는 오류). 모르는 인코딩·줄 끝 값은 오류. 성공하면 `sum`(쓴 내용의 SHA-256)과 `path`(쓴 실제 경로)도 준다. `newOnly` 가 참이면 그 경로에 이미 있을 때 `conflict: "exists"`. 그 인코딩으로 쓸 수 없는 글자가 있으면 `conflict: "encoding"` 과 `line`(1부터)·`char`. conflict 일 때는 쓰지 않고 `ok` 는 거짓(오류가 아니다). 성공하면 새 `mtime`·`size`. 그 밖의 실패는 오류 |
+| `edit.saveLocal` | `{text, encoding, eol, name}` | `{ok, conflict?, line?, char?, path?}`. 편집 창 위에 OS 저장 대화상자(제목 "이 PC에 사본 저장", 이름은 `name` 의 폴더를 뗀 것)를 열어 고른 곳에 쓴다 → `path`. 취소면 `conflict: "canceled"`, 쓸 수 없는 글자면 대화상자 없이 `conflict: "encoding"` |
+| `compare.probe` | 파일 참조 A, 파일 참조 B | `{a, b, limit}` — 쪽마다 `{size, isDir, binary, tooLarge}`. 방식을 묻기 전에 text 로 비교할 수 있는지 알아본다 |
+| `compare.open` | `{a: 파일 참조, b: 파일 참조, mode: "text"\|"binary", isDir}` | 없음. 비교 창의 대기 목록에 넣고 창을 띄운 뒤 이벤트 `compare.request`. 방식이 틀리거나 세션을 쓸 수 없으면 오류 |
+| `compare.take` | | `[{a: 한쪽 정보, b: 한쪽 정보, mode, isDir}, …]` — 대기 목록을 가져가고 비운다. 화면은 마지막 것을 보인다 |
+| `compare.text` | 파일 참조 A, B, 인코딩 A, 인코딩 B(빈 문자열이면 자동) | `{a: 글 파일, b: 글 파일, limit}` 또는 **거절** `{refused: "tooLarge"\|"binary", side: "a"\|"b", limit}`(오류가 아니다 — 화면이 binary 로 안내한다). 줄 비교는 화면이 한다 |
+| `compare.binary` | 파일 참조 A, B, checksum 강제(bool), 작업 id | `{sizeA, sizeB, head, tail, sumDone, sumA, sumB, verdict}`. `head`·`tail` 은 `{same, firstDiff, offA, offB, a, b}` — `a`·`b` 는 그 구간의 바이트(base64), `offA`·`offB` 는 구간이 시작하는 자리, `firstDiff` 는 구간 안에서 처음 다른 자리(같으면 -1). `sumDone` 이 거짓이면 checksum 을 건너뛴 것(크기·앞·뒤에서 이미 다르고 강제가 아님). `verdict` 는 `same`·`diff` |
+| `compare.tree` | 파일 참조 A, B, 방식(`text`·`binary` — 그 밖은 오류), 작업 id | `{entries, truncated, same, diff, onlyA, onlyB, unread}`. `entries` 는 `{path, isDir, status, sizeA, sizeB, by?}` 를 상대 경로(`/` 구분)의 **조각 단위 순서**(behavior/compare.md §5)로 — `status` 는 `same`·`diff`·`onlyA`·`onlyB`·`type`·`skip`·`unread`(읽지 못함), `by` 는 파일 짝을 판정한 방식. `isDir` 은 어느 한쪽이라도 (링크가 아닌) 폴더면 참(`type` 항목 포함). `unread` 는 읽지 못한 항목 수. 수는 파일과 **한쪽에만 있는 폴더**를 센다(양쪽에 있는 폴더는 세지 않는다. `type` 은 `diff` 에, `skip` 은 어디에도 세지 않는다) |
+| `compare.cancel` | 작업 id | 없음. 돌고 있는 `compare.binary`·`compare.tree` 를 멈춘다 — 그 호출은 오류 "비교를 취소했습니다"로 끝난다. 아직 시작하지 않은 id 면 기억해 두었다가(최근 32개) 그 id 의 작업이 시작되자마자 멈춘다(취소가 시작 요청보다 먼저 닿는 경우) |
+
+**잠금**: 보관함이 잠겨 있으면(만들어져 있고 열리지 않음) `editor.open` · `edit.open` · `edit.save` · `edit.saveLocal` · `compare.probe` · `compare.open` · `compare.text` · `compare.binary` · `compare.tree` 는 오류 "보관함이 잠겨 있습니다"로 끝난다(파일을 읽거나 쓰지 않는다). `editor.take` · `editor.dirty` · `edit.encodings` · `compare.take` · `compare.cancel` 은 잠겨도 된다. `editor.dirty` 의 수는 0~1000 으로 맞춘다.
+
 ### 가져오기 후보 객체 (import.scan / import.scanAws 결과, import.apply 입력)
 후보 하나는 다음 JSON 객체다. **서버 정보는 평평하게 펼치지 않고 `host` 객체 안에 둔다.**
 ```
@@ -193,6 +217,10 @@
 | `mlog.lines` | `{seq, lines: [[세션 id, 시각, 글, 종류, 이름], …]}` (D188) — 종류가 있으면 표시 줄(start·end·closed·down·up·alt·skip, 글은 화면 언어 문구) | **통합 로그 창에만**. 백엔드가 세션 출력을 읽어 만든 줄을 큐에 모아 20ms 안에(D190 — 처음 판 D188 은 본창이 150ms 마다 보낸 `mlog.push` 를 받을 때마다. `mlog.push` 는 없앴다). 처리 알림이 밀리면 버리고 다음 묶음 앞에 skip |
 | `mlog.focus` | `{sessionId}` (D188) | 통합 로그 창에서 줄을 두 번 누를 때 — 본창이 그 세션의 탭·칸을 고른다 |
 | `mcp.state` | `{enabled, listening, allSessions, shared: [세션 id], control, controlled: [세션 id], levels: {세션 id: 수준}}` (D219, `control`·`controlled` 는 D220, `levels` 는 D226) | AI 연결의 설정이나 세션별 허용이 바뀔 때(세션을 닫아 허용이 지워질 때 포함). **토큰은 싣지 않는다** |
+| `editor.request` | (2026-12-09, D232) 없음 | 편집 창의 대기 목록에 파일이 들어왔을 때 — 편집 창이 `editor.take` 로 가져간다 |
+| `editor.window` · `compare.window` | (D235) `{open}` | 편집 창·비교 창이 열리고 닫힐 때(보조 창 공통 — 지금 듣는 화면은 없다) |
+| `compare.request` | (D233) 없음 | 비교 창의 대기 목록에 비교가 들어왔을 때 — 비교 창이 `compare.take` 로 가져간다 |
+| `compare.progress` | (D233) `{id, phase, done, total}` — `id` 는 작업 id, `phase` 는 `sumA`·`sumB`(checksum, 바이트) · `scan`(폴더 훑기, done = 항목 수) · `files`(파일 짝, 개수) | 비교가 도는 동안(최소 100ms 간격, 끝 값은 언제나) |
 | `update.available` | `{version, url, announce, store?}` | 새 버전 발견(announce 는 처음 발견했거나 수동 확인일 때 true. store 는 Microsoft Store 에서 찾았을 때만 true 로 붙는다) |
 
 ### AI 연결의 질문 (2026-12-08, D220)

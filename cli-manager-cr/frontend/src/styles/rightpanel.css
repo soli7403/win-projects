@@ -45,6 +45,10 @@
 .sftp-row .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sftp-row .num { text-align: right; color: var(--fg-2); font-size: 11.5px; white-space: nowrap; }
 .sftp-row .mtime { color: var(--fg-3); font-size: 11.5px; white-space: nowrap; text-align: right; }
+/* 비교 대상으로 지정한 행·패널 아래의 안내 줄 (compare.md §2) */
+.sftp-row.cmp-marked { box-shadow: inset 2px 0 0 var(--warn); background: var(--warn-soft); }
+.sftp-cmpmark { flex: none; display: flex; align-items: center; gap: 6px; padding: 4px 6px 4px 10px; border-top: 1px solid var(--border); background: var(--warn-soft); color: var(--fg-2); font-size: 12px; }
+.sftp-cmpmark .txt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sftp-empty { padding: 28px 16px; text-align: center; color: var(--fg-3); font-size: 12.5px; line-height: 1.6; }
 .sftp-drop {
   position: absolute; inset: 6px; border: 2px dashed var(--accent); border-radius: 8px; background: var(--accent-soft);

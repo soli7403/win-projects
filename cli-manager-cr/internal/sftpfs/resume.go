@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"unicode"
 
 	"dariterm/internal/i18n"
 )
@@ -120,6 +121,54 @@ type remoteHash struct {
 	mtxData      sync.Mutex
 	fnExec       func(szCommand string) ([]byte, error)
 	bUnsupported bool
+	// iQuote 는 이 서버의 셸이 작은따옴표 인용을 POSIX 처럼 다루는지다: 0 아직 모름 · 1 그렇다 · 2 아니다(cmd.exe·pwsh·fish 등).
+	iQuote int
+}
+
+// g_cszQuoteProbe 는 셸의 작은따옴표 인용을 시험하는 글이다. POSIX 셸(sh·bash·zsh·dash·ksh)은 `printf '%s' '<인용한 글>'` 에
+// 이 글을 그대로 돌려준다. cmd.exe(작은따옴표가 인용이 아님)·pwsh(`'` 를 `”` 로 씀)·fish(`\\` 가 `\` 로 줄어듦)는 다르게 답하거나 실패한다.
+// 그런 셸에서 조각이 명령으로 읽혀도 해가 없게 골랐다(`&` 뒤는 cmd 의 주석 rem, 나머지는 없는 명령 이름).
+const g_cszQuoteProbe = "dt a&rem b;c|d$(e)`f`\\g\\\\h'i\"j*?~#!%PATH%"
+
+// shellQuote 는 POSIX 셸의 작은따옴표 인용이다.
+func shellQuote(szText string) string {
+	return "'" + strings.ReplaceAll(szText, "'", `'\''`) + "'"
+}
+
+// shellPlainPath 는 어느 셸에서도 한 낱말로 읽히는 경로인지 본다 (글자·숫자와 `/ . _ - : + @` 만).
+// 이런 경로는 인용이 통하지 않는 셸에 넘겨도 명령으로 끼어들 글자가 없다.
+func shellPlainPath(szPath string) bool {
+	for _, ch := range szPath {
+		if !unicode.IsLetter(ch) && !unicode.IsDigit(ch) && !strings.ContainsRune("/._-:+@", ch) {
+			return false
+		}
+	}
+	return szPath != ""
+}
+
+// canPass 는 szPath 를 서버 명령의 인자로 넘겨도 되는지 본다 (KI-030, red team 2026-12-09).
+// 파일 이름은 남이 지을 수 있으므로, 인용이 필요한 이름은 그 서버의 셸이 POSIX 인용을 지키는 것을 확인한 뒤에만 넘긴다.
+// 확인은 연결마다 한 번 한다. 넘길 수 없으면 호출자가 SFTP 로 읽어 계산한다.
+func (pHash *remoteHash) canPass(szPath string) bool {
+	if !strings.HasPrefix(szPath, "/") || strings.ContainsAny(szPath, "\r\n\x00") {
+		return false // 절대 경로만(옵션으로 읽히지 않게), 줄바꿈이 든 이름은 다루지 않는다
+	}
+	if shellPlainPath(szPath) {
+		return true
+	}
+	pHash.mtxData.Lock()
+	fnExec, iQuote := pHash.fnExec, pHash.iQuote
+	pHash.mtxData.Unlock()
+	if iQuote == 0 && fnExec != nil {
+		iQuote = 2
+		if bOut, errExec := fnExec("printf '%s' " + shellQuote(g_cszQuoteProbe)); errExec == nil && string(bOut) == g_cszQuoteProbe {
+			iQuote = 1
+		}
+		pHash.mtxData.Lock()
+		pHash.iQuote = iQuote
+		pHash.mtxData.Unlock()
+	}
+	return iQuote == 1
 }
 
 // sum 은 szPath 의 SHA-256(16진 소문자)을 돌려준다. 계산할 수 없으면 bOk=false.
@@ -130,11 +179,10 @@ func (pHash *remoteHash) sum(szPath string) (string, bool) {
 	pHash.mtxData.Lock()
 	fnExec, bUnsupported := pHash.fnExec, pHash.bUnsupported
 	pHash.mtxData.Unlock()
-	// 셸에 넘기므로 절대 경로만 (옵션으로 읽히지 않게), 줄바꿈이 든 이름은 다루지 않는다.
-	if fnExec == nil || bUnsupported || !strings.HasPrefix(szPath, "/") || strings.ContainsAny(szPath, "\r\n\x00") {
+	if fnExec == nil || bUnsupported || !pHash.canPass(szPath) {
 		return "", false
 	}
-	szArg := "'" + strings.ReplaceAll(szPath, "'", `'\''`) + "'"
+	szArg := shellQuote(szPath)
 	bOut, errExec := fnExec("sha256sum " + szArg + " 2>/dev/null || shasum -a 256 " + szArg + " 2>/dev/null")
 	szSum := parseHashLine(string(bOut))
 	if errExec != nil || szSum == "" {

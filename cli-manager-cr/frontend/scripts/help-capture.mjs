@@ -9,6 +9,7 @@
 //   3. 페이지를 열기 전에 화면 저장소에 dariterm.helpCapture=1 을 넣어 손잡이(window.__dtHelpCapture, src/lib/helpCapture.ts)를 받는다.
 //   4. 보관함을 만들고 데모 서버·폴더·명령·매크로·규칙을 넣는다(예약 주소·example.com, 비밀은 가짜 값).
 //   5. 언어마다(기본 ko, en) 화면을 하나씩 열고 그 부분만 찍어 ../locales/help/img/<언어>/<id>.png 로 저장한다.
+//   6. 별도 창(편집 창 editor · 비교 창 compare, compare-binary, compare-folder — D232·D233)은 ?view= 페이지를 따로 열어 찍는다.
 //
 // 왜 앱(WebView2)에 직접 붙지 않나: WebView2 에 붙으려면 --remote-debugging-port 인자가 필요한데, Wails v2.17.1 은
 // 브라우저 인자를 옵션으로 내주지 않고, 환경 변수 WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS 도 이 PC 에서 먹지 않았다
@@ -276,6 +277,82 @@ async function captureLang(browser, url, lang, opt) {
   }
 }
 
+// ── 별도 창(편집 창·비교 창, D232·D233) ─────────────────────────────────
+// 본창과 다른 페이지(?view=editor · ?view=compare)라 손잡이(__dtHelpCapture)가 없다. 가짜 백엔드의 촬영 손잡이
+// __dtFakeRich(예시 파일) · __dtFakeEditorFiles(뜨자마자 열 파일) · __dtFakeCompare(뜨자마자 보일 비교)로 내용을 채우고,
+// 언어는 __dtFakeLang 으로, 테마는 페이지가 뜬 뒤에 맞춘다. 파일 내용은 src/ipc/fakeDemoFiles.ts 의 지어낸 예시다.
+const DEMO_SERVER = 'demo-prod'; // 가짜 백엔드의 예시 운영 서버(web-prod-01)
+const DEMO_PC = 'demo-local'; // 이 PC
+const WINDOW_SHOTS = [
+  {
+    id: 'editor',
+    view: 'editor',
+    size: { width: 1000, height: 640 },
+    init: { __dtFakeEditorFiles: [{ sessionId: DEMO_SERVER, path: '/home/demo/nginx.conf' }, { sessionId: DEMO_SERVER, path: '/home/demo/deploy.sh' }] },
+    ready: '[data-testid="editor-encoding"]',
+    after: async (page) => {
+      await page.click('[data-testid="editor-find"]');
+      await page.keyboard.type('log');
+    },
+  },
+  {
+    id: 'compare',
+    view: 'compare',
+    size: { width: 1180, height: 660 },
+    init: { __dtFakeCompare: { a: { sessionId: DEMO_SERVER, path: '/home/demo/nginx.conf' }, b: { sessionId: DEMO_PC, path: 'C:\\Users\\demo\\Downloads\\nginx.conf' }, mode: 'text' } },
+    ready: '[data-testid="compare-merge"] .cm-editor',
+  },
+  {
+    id: 'compare-binary',
+    view: 'compare',
+    size: { width: 1180, height: 700 },
+    init: { __dtFakeCompare: { a: { sessionId: DEMO_SERVER, path: '/home/demo/nginx.conf' }, b: { sessionId: DEMO_PC, path: 'C:\\Users\\demo\\Downloads\\nginx.conf' }, mode: 'binary' } },
+    ready: '[data-testid="compare-binary-verdict"]',
+  },
+  {
+    id: 'compare-folder',
+    view: 'compare',
+    size: { width: 1180, height: 480 },
+    init: { __dtFakeCompare: { a: { sessionId: DEMO_SERVER, path: '/home/demo/releases' }, b: { sessionId: DEMO_PC, path: 'C:\\Users\\demo\\deploy' }, mode: 'text', isDir: true } },
+    ready: '[data-testid="compare-tree"]',
+  },
+];
+
+/** 한 언어: 별도 창 화면을 하나씩 새 페이지로 열어 찍는다. 저장한 파일 경로 배열을 돌려준다. */
+async function captureWindows(browser, url, lang, opt) {
+  const dir = opt.mac ? path.join(OUT_DIR, lang, 'mac') : path.join(OUT_DIR, lang);
+  fs.mkdirSync(dir, { recursive: true });
+  const written = [];
+  for (const s of WINDOW_SHOTS) {
+    if (opt.only && !opt.only.has(s.id)) continue;
+    const context = await browser.newContext({ viewport: s.size, deviceScaleFactor: 1, colorScheme: opt.theme, locale: lang === 'ko' ? 'ko-KR' : 'en-US' });
+    try {
+      await context.addInitScript((v) => {
+        window.__dtFakeRich = true;
+        Object.assign(window, v);
+      }, { ...s.init, __dtFakeLang: lang });
+      const page = await context.newPage();
+      const errors = [];
+      page.on('pageerror', (e) => errors.push(e.message));
+      await page.goto(`${url}?view=${s.view}`);
+      await page.waitForSelector(s.ready, { timeout: 30_000 });
+      // 언어는 가짜 백엔드의 설정(__dtFakeLang)으로 처음부터 맞춘다 — 편집기의 찾기 칸 문구는 만들 때의 언어로 정해진다.
+      await page.evaluate((theme) => (document.documentElement.dataset.theme = theme), opt.theme);
+      if (s.after) await s.after(page);
+      await settle(page);
+      await sleep(500); // 색 입히기·비교 표시가 다 그려지게
+      const file = path.join(dir, `${s.id}.png`);
+      await page.screenshot({ path: file, animations: 'disabled', caret: 'hide' });
+      written.push(file);
+      console.log(`  ${path.relative(OUT_DIR, file)}`);
+      if (errors.length) console.warn(`  page errors (${lang}/${s.id}): ${errors.join(' | ')}`);
+    } finally {
+      await context.close();
+    }
+  }
+  return written;
+}
+
 // ── 본체 ────────────────────────────────────────────────────────────
 async function main() {
   const opt = parseArgs(process.argv.slice(2));
@@ -293,7 +370,11 @@ async function main() {
     // 맥 판: 앱과 같은 WebKit(맥에서 navigator.platform 이 Mac 이라 화면이 맥 표기·맥 문구로 그려진다). Windows 판: 설치된 Edge.
     browser = opt.mac ? await webkit.launch({ headless: !opt.headed }) : await chromium.launch({ channel: 'msedge', headless: !opt.headed });
     const written = [];
-    for (const lang of opt.langs) written.push(...(await captureLang(browser, url, lang, opt)));
+    for (const lang of opt.langs) {
+      // 본창 화면이 하나도 걸리지 않으면(--only editor 처럼) 본창 준비를 건너뛴다.
+      if (!opt.only || SHOTS.some((s) => opt.only.has(s.id))) written.push(...(await captureLang(browser, url, lang, opt)));
+      written.push(...(await captureWindows(browser, url, lang, opt)));
+    }
     console.log(`done: ${written.length} images → ${path.relative(process.cwd(), OUT_DIR)}`);
     if (opt.copyTo) {
       for (const file of written) {

@@ -1,0 +1,152 @@
+/* 편집 창·비교 창. 근거: spec/ui/editor.md, spec/ui/compare.md. 색 토큰은 tokens.css. */
+
+/* 언어별 색·선택·찾기·비교 색 (어두운 테마) */
+:root {
+  --cm-active-line: rgba(255, 255, 255, 0.04);
+  --cm-selection: rgba(79, 140, 255, 0.32);
+  --cm-selection-match: rgba(79, 140, 255, 0.16);
+  --cm-search: rgba(245, 158, 11, 0.28);
+  --cm-search-line: rgba(245, 158, 11, 0.6);
+  --cm-search-current: rgba(245, 158, 11, 0.6);
+  --cm-comment: #7f8aa0;
+  --cm-keyword: #c792ea;
+  --cm-string: #a5d6a1;
+  --cm-regexp: #f78c6c;
+  --cm-number: #f6b26b;
+  --cm-function: #82aaff;
+  --cm-type: #ffcb6b;
+  --cm-tag: #f07178;
+  --cm-attr: #9cdcfe;
+  --cm-variable: #d7dce5;
+  --cm-punct: #9aa4b6;
+  --cm-del-line: rgba(239, 68, 68, 0.12);
+  --cm-del-text: rgba(239, 68, 68, 0.38);
+  --cm-add-line: rgba(34, 197, 94, 0.12);
+  --cm-add-text: rgba(34, 197, 94, 0.36);
+}
+:root[data-theme='light'] {
+  --cm-active-line: rgba(15, 23, 42, 0.04);
+  --cm-selection: rgba(37, 99, 235, 0.24);
+  --cm-selection-match: rgba(37, 99, 235, 0.12);
+  --cm-search: rgba(245, 158, 11, 0.3);
+  --cm-search-line: rgba(217, 119, 6, 0.7);
+  --cm-search-current: rgba(245, 158, 11, 0.65);
+  --cm-comment: #7b8494;
+  --cm-keyword: #8b3fc7;
+  --cm-string: #2f7d32;
+  --cm-regexp: #b4521b;
+  --cm-number: #b45309;
+  --cm-function: #1d5fd1;
+  --cm-type: #9a6700;
+  --cm-tag: #c0392b;
+  --cm-attr: #0f6f9c;
+  --cm-variable: #1e2533;
+  --cm-punct: #556070;
+  --cm-del-line: rgba(239, 68, 68, 0.1);
+  --cm-del-text: rgba(239, 68, 68, 0.3);
+  --cm-add-line: rgba(34, 197, 94, 0.12);
+  --cm-add-text: rgba(34, 197, 94, 0.32);
+}
+
+/* ── 편집 창 ── */
+.edw-app { height: 100vh; display: flex; flex-direction: column; background: var(--bg); color: var(--fg); box-sizing: border-box; font-family: var(--font); }
+.edw-tabs { flex: none; display: flex; align-items: stretch; min-height: 32px; background: var(--panel); border-bottom: 1px solid var(--border); overflow-x: auto; }
+.edw-tab { flex: none; display: flex; align-items: center; gap: 6px; max-width: 240px; padding: 0 4px 0 10px; border-right: 1px solid var(--border); font-size: 12.5px; color: var(--fg-2); cursor: pointer; user-select: none; }
+.edw-tab:hover { background: var(--hover); }
+.edw-tab.on { background: var(--bg); color: var(--fg); box-shadow: inset 0 2px 0 var(--accent); }
+.edw-tab.prod.on { box-shadow: inset 0 2px 0 var(--danger); }
+.edw-tab .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.edw-tab .dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--warn); }
+.edw-tools { flex: none; display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-bottom: 1px solid var(--border); }
+.edw-tools .btn { display: inline-flex; align-items: center; gap: 5px; }
+.edw-sep { width: 1px; height: 18px; background: var(--border); margin: 0 2px; }
+.edw-flex { flex: 1; }
+.edw-server { max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--fg-3); }
+.edw-prod { background: var(--danger); color: #fff; font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 4px; }
+.edw-banner { flex: none; display: flex; align-items: center; gap: 10px; padding: 5px 10px; font-size: 12px; color: var(--fg-2); background: var(--panel-2); border-bottom: 1px solid var(--border); }
+.edw-banner.warn { background: var(--warn-soft); color: var(--fg); }
+.edw-body { flex: 1; min-height: 0; position: relative; }
+.edw-host { position: absolute; inset: 0; }
+.edw-host .cm-editor { height: 100%; }
+.edw-cover, .cmp-cover { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 24px; text-align: center; font-size: 12.5px; line-height: 1.6; color: var(--fg-3); background: var(--bg); }
+.edw-status { flex: none; display: flex; align-items: center; gap: 2px; height: 24px; padding: 0 6px 0 10px; border-top: 1px solid var(--border); background: var(--panel); font-size: 11.5px; color: var(--fg-2); }
+.edw-status .path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); color: var(--fg-3); }
+.edw-status .cell, .cmp-sidehead .cell { flex: none; padding: 0 8px; height: 100%; display: inline-flex; align-items: center; white-space: nowrap; }
+.btnlike { border: none; background: none; color: inherit; font: inherit; cursor: pointer; border-radius: 4px; }
+.btnlike:hover { background: var(--hover); color: var(--fg); }
+
+/* ── 비교 창 ── */
+.cmp-app { height: 100vh; display: flex; flex-direction: column; background: var(--bg); color: var(--fg); box-sizing: border-box; font-family: var(--font); }
+.cmp-head { flex: none; display: flex; align-items: center; gap: 10px; padding: 6px 10px; min-height: 40px; background: var(--panel); border-bottom: 1px solid var(--border); }
+.cmp-head .btn { display: inline-flex; align-items: center; gap: 5px; flex: none; }
+.cmp-side { flex: 1; min-width: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 8px; align-items: baseline; font-size: 12px; }
+.cmp-side .lbl { grid-row: span 2; align-self: center; font-size: 11px; font-weight: 700; color: var(--fg-3); }
+.cmp-side .path { font-family: var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
+.cmp-side .srv { color: var(--fg-3); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cmp-side.prod .srv { color: var(--danger); }
+.cmp-modes { flex: none; display: flex; gap: 4px; }
+.cmp-body { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; }
+.cmp-cover { position: relative; flex: 1; }
+.cmp-layer { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.cmp-layer[hidden] { display: none; }
+/* 공백 차이 무시: 공백만 다른 줄은 바뀜 표시를 지운다(좌표를 맞추려고 묶음에는 들어 있다). */
+.cmp-merge .cm-line.cmp-wsonly, .cmp-merge .cm-line.cmp-wsonly .cm-changedText, .cmp-merge .cm-gutterElement.cmp-wsonly-g { background: none !important; }
+.cmp-cover .dim, .cmp-tools .dim, .cmp-sidehead .dim, .cmp-table .dim, .cmp-edgehead .dim { color: var(--fg-3); }
+.cmp-tools { flex: none; display: flex; align-items: center; gap: 8px; padding: 5px 10px; border-bottom: 1px solid var(--border); font-size: 12px; }
+.cmp-check { display: inline-flex; align-items: center; gap: 5px; color: var(--fg-2); cursor: pointer; user-select: none; }
+.cmp-verdict { font-weight: 700; }
+.cmp-verdict.same { color: var(--ok); }
+.cmp-verdict.diff { color: var(--warn); }
+.cmp-verdict.big { font-size: 15px; padding: 14px 16px 8px; }
+.cmp-banner { flex: none; padding: 5px 10px; font-size: 12px; background: var(--warn-soft); border-bottom: 1px solid var(--border); }
+
+.cmp-text { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.cmp-sideheads { flex: none; display: grid; grid-template-columns: 1fr 1fr; border-bottom: 1px solid var(--border); background: var(--panel); }
+.cmp-sidehead { display: flex; align-items: center; gap: 8px; min-width: 0; height: 26px; padding: 0 6px 0 10px; font-size: 12px; }
+.cmp-sidehead + .cmp-sidehead { border-left: 1px solid var(--border); }
+.cmp-sidehead .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cmp-sidehead .flex { flex: 1; }
+.cmp-sidehead .warn { color: var(--warn); }
+.cmp-merge { flex: 1; min-height: 0; overflow: hidden; }
+.cmp-merge .cm-mergeView { height: 100%; overflow: auto; }
+.cmp-merge .cm-mergeViewEditor { min-width: 0; }
+
+.cmp-binary { flex: 1; min-height: 0; overflow: auto; }
+.cmp-table { margin: 4px 16px 14px; border-collapse: collapse; font-size: 12.5px; }
+.cmp-table th, .cmp-table td { padding: 6px 12px; border: 1px solid var(--border); text-align: left; vertical-align: middle; }
+.cmp-table thead th, .cmp-table tbody th { background: var(--panel); color: var(--fg-2); font-weight: 600; white-space: nowrap; }
+.cmp-table td.ok, .cmp-edgehead .ok { color: var(--ok); font-weight: 600; }
+.cmp-table td.bad, .cmp-edgehead .bad { color: var(--danger); font-weight: 600; }
+.cmp-table td.sum { font-family: var(--mono); font-size: 11.5px; word-break: break-all; max-width: 330px; cursor: copy; }
+.cmp-table td.sum:hover { background: var(--hover); }
+.cmp-edge { margin: 0 16px 12px; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.cmp-edgehead { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 10px; border: none; background: var(--panel); color: var(--fg); font: inherit; font-size: 12.5px; cursor: pointer; text-align: left; }
+.cmp-hexpair { display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--border); max-height: 420px; overflow: auto; }
+.cmp-hex { font-family: var(--cm-font, var(--mono)); font-size: 11.5px; line-height: 1.55; padding: 6px 8px; min-width: 0; }
+.cmp-hex + .cmp-hex { border-left: 1px solid var(--border); }
+.cmp-hex.empty { color: var(--fg-3); font-family: var(--font); }
+.cmp-hex .row { display: flex; gap: 10px; white-space: pre; content-visibility: auto; contain-intrinsic-size: auto 18px; }
+.cmp-hex .off { color: var(--fg-3); }
+.cmp-hex .bytes { display: inline-flex; gap: 4px; min-width: calc(16 * 2ch + 15 * 4px); }
+.cmp-hex .ascii { color: var(--fg-2); }
+.cmp-hex .d { background: var(--cm-del-text); color: var(--fg); border-radius: 2px; }
+
+.cmp-tree { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.cmp-treehead, .cmp-row { display: grid; grid-template-columns: minmax(0, 1fr) 190px 90px 90px; align-items: center; gap: 8px; padding: 0 10px 0 0; }
+.cmp-treehead { flex: none; height: 24px; font-size: 11.5px; color: var(--fg-3); border-bottom: 1px solid var(--border); }
+.cmp-treehead .name { padding-left: 8px; }
+.cmp-treelist { flex: 1; min-height: 0; overflow: auto; position: relative; }
+.cmp-row { height: 24px; font-size: 12.5px; cursor: default; user-select: none; content-visibility: auto; contain-intrinsic-size: auto 24px; }
+.cmp-row:hover { background: var(--hover); }
+.cmp-row.sel { background: var(--accent-soft); }
+.cmp-row .name { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.cmp-row .name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cmp-row .st { font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cmp-treehead .size, .cmp-row .size { text-align: right; font-size: 11.5px; color: var(--fg-2); white-space: nowrap; }
+.cmp-row.st-same .st, .cmp-row.st-skip .st { color: var(--fg-3); }
+.cmp-row.st-same .name { color: var(--fg-2); }
+.cmp-row.st-diff .st, .cmp-row.st-type .st { color: var(--danger); font-weight: 600; }
+.cmp-row.st-dirdiff .st, .cmp-row.st-unread .st { color: var(--warn); }
+.cmp-row.st-unread .st { font-weight: 600; }
+.cmp-row.st-onlyA .st { color: var(--accent); font-weight: 600; }
+.cmp-row.st-onlyB .st { color: var(--ok); font-weight: 600; }

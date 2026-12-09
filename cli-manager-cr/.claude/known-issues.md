@@ -45,6 +45,29 @@
 
 ## ✔️ RESOLVED
 
+### KI-030: 서버에서 checksum 을 계산할 때 파일 이름이 명령으로 실행될 수 있음 (POSIX 가 아닌 셸)
+- **Status**: resolved
+- **Severity**: high (보안 — 남이 지은 파일 이름으로 서버에서 명령 실행)
+- **Module**: backend (internal/sftpfs/resume.go `remoteHash`, compare.go `sumMany`)
+- **Trigger areas**: 이어 보내기 뒤 checksum 확인(D176), 파일 비교 binary·폴더 비교(D233), 로그인 셸이 cmd.exe·PowerShell·fish 인 SSH 서버(Windows OpenSSH 등)
+- **증상**: 서버 파일의 SHA-256 을 `sha256sum '<경로>' || shasum -a 256 '<경로>'` 로 구하면서 경로를 작은따옴표로 감싸 넘겼다. 작은따옴표 인용은 POSIX 셸(sh·bash·zsh·dash·ksh)에서만 안전하다. cmd.exe 는 작은따옴표가 인용이 아니라서 이름에 든 `&`·`|` 뒤가 명령으로 실행되고, PowerShell(`'` 는 `''` 로 써야 함)·fish(작은따옴표 안의 `\\` 가 줄어듦)도 이름을 다르게 읽는다. 남이 올려 둔 `a&calc.exe` 같은 이름의 파일을 사용자가 비교하거나 이어 받으면 그 서버에서 사용자의 권한으로 명령이 돈다.
+- **원인**: 인용 방식이 서버의 로그인 셸에 달려 있는데 셸을 확인하지 않았다. 2026-12-02 의 이어 보내기(D176) 때부터 있던 코드이고, 비교 기능이 같은 창구를 여러 파일에 쓰면서 드러났다.
+- **수정**: `remoteHash.canPass` — ① 글자·숫자와 `/ . _ - : + @` 만으로 된 경로는 어느 셸에서도 한 낱말이라 그대로 넘긴다. ② 그 밖의 이름은 연결마다 한 번 `printf '%s' '<시험 글>'` 을 보내 **그 글이 그대로 돌아올 때만**(= POSIX 인용이 통하는 셸) 넘긴다. ③ 아니면 서버 명령을 쓰지 않고 SFTP 로 읽어 계산한다(느려질 뿐 결과는 같다). 줄바꿈·NUL 이 든 이름과 상대 경로는 전부터 넘기지 않았다. 여러 파일을 한 번에 구할 때는 답의 줄마다 이름이 요청한 경로와 같은지도 본다.
+- **검증**: `TestRemoteHashQuoteProbe`(cmd·fish·실패하는 셸 흉내 — 인용이 필요한 이름 8가지에서 명령이 한 번도 나가지 않음, 확인은 연결마다 한 번), `TestSumMany`(이름 불일치·이진 표시).
+- **History**:
+  - 2026-12-09: 편집기·파일 비교 작업의 독립 red team 검증(백엔드 worker)이 cmd.exe 모의 시험으로 확인 → 같은 날 수정
+
+### KI-029: `go test -race` 에서 internal/monitor 시험이 DATA RACE 로 실패 (시험 도우미)
+- **Status**: resolved
+- **Severity**: low (제품 코드 아님 — 시험만)
+- **Module**: backend 시험 (internal/monitor/once_test.go)
+- **Trigger areas**: `go test -race ./...`, 모니터 "한 번 읽기" 시험(`TestReadOnceFallsBackToWindows` 등)
+- **증상**: `CGO_ENABLED=1 go test -race ./internal/monitor/` 가 `WARNING: DATA RACE` 로 실패한다(2번 가운데 2번). `-race` 없이는 통과한다.
+- **원인**: 시험용 가짜 실행기 `onceRunner.StartStream` 이 돌려주는 멈춤 함수가 `pRun.iStops++` 를 잠금 없이 한다. 한 번 읽기는 명령마다 다른 고루틴에서 멈춤 함수를 부르므로 두 고루틴이 같은 값을 고친다.
+- **수정**: `iStops` 를 `atomic.Int32` 로 바꾸고 `Add(1)` 로 센다. `-race -count=3` 통과.
+- **History**:
+  - 2026-12-09: 편집기·파일 비교 작업의 전체 `-race` 검증에서 발견(그 작업과 무관한 기존 시험, 커밋 05b96df) → 같은 날 수정
+
 ### KI-027: 맥에서 Finder 로 띄운 앱이 Homebrew 명령(aws·cloudflared 등)을 찾지 못함
 - **Status**: resolved
 - **Severity**: medium (맥에서만)

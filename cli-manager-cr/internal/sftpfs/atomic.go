@@ -2,11 +2,11 @@ package sftpfs
 
 import (
 	"crypto/rand"
-	"errors"
 	"fmt"
 	"io"
 	"io/fs"
 	"os"
+	"time"
 	"unicode/utf8"
 )
 
@@ -100,15 +100,56 @@ func writeReplace(be Backend, szPath string, fnWrite func(w io.Writer) error) er
 		_ = be.RemoveFile(szPart)
 		return errWrite
 	}
-	if errSwap := be.Replace(szPart, szPath); errSwap != nil {
+	if errSwap := replaceRetry(be, szPart, szPath); errSwap != nil {
 		// 기존 파일이 사라진 채 실패했으면(덮어쓰는 이름 바꾸기가 없는 서버) 임시 파일이 하나 남은 사본이므로 지우지 않는다.
+		// 그 이름을 오류에 실어 사용자가 찾을 수 있게 한다.
+		// 원래 파일이 있는지 확인하지 못했으면(연결이 끊김 등) 사라졌을 수 있으므로 같은 것으로 본다 — 임시 파일을 지우면
+		// 하나 남은 사본을 잃을 수 있다 (red team 재확인 2026-12-09).
 		_, errNow := be.Lstat(szPath)
-		if !(bExists && errors.Is(errNow, os.ErrNotExist)) {
-			_ = be.RemoveFile(szPart)
+		if bExists && errNow != nil {
+			return &PartLeftError{M_szPart: szPart, M_errCause: errSwap}
 		}
+		_ = be.RemoveFile(szPart)
 		return errSwap
 	}
 	return nil
+}
+
+// PartLeftError 는 바꿔치기가 실패해 대상 이름의 파일은 사라지고 내용이 임시 파일에만 남았다는 뜻이다.
+type PartLeftError struct {
+	M_szPart   string // 내용이 남은 임시 파일의 경로
+	M_errCause error
+}
+
+func (pErr *PartLeftError) Error() string {
+	return fmt.Sprintf("content was left in %s: %v", pErr.M_szPart, pErr.M_errCause)
+}
+
+func (pErr *PartLeftError) Unwrap() error { return pErr.M_errCause }
+
+// g_ciReplaceTries·g_durReplaceWait 는 이 PC 에서 바꿔치기가 실패했을 때 다시 해 보는 횟수와 간격이다.
+// Windows 에서는 백신·색인 프로그램이 방금 쓴 파일을 잠깐 잡고 있어 이름 바꾸기가 한두 번 거절될 수 있다.
+const (
+	g_ciReplaceTries = 5
+	g_durReplaceWait = 60 * time.Millisecond
+)
+
+// replaceRetry 는 임시 파일을 대상 이름으로 바꾼다. 이 PC 에서는 실패하면 잠깐씩 기다렸다 몇 번 더 해 본다.
+func replaceRetry(be Backend, szPart string, szPath string) error {
+	errSwap := be.Replace(szPart, szPath)
+	if errSwap == nil || !be.IsLocal() {
+		return errSwap
+	}
+	for iTry := 1; iTry < g_ciReplaceTries; iTry++ {
+		if _, errPart := be.Lstat(szPart); errPart != nil {
+			break // 임시 파일이 없으면 더 해 볼 것이 없다
+		}
+		time.Sleep(g_durReplaceWait)
+		if errSwap = be.Replace(szPart, szPath); errSwap == nil {
+			return nil
+		}
+	}
+	return errSwap
 }
 
 // matchOld 는 방금 만든 임시 파일이 기존 파일의 소유자·그룹과 같은지 보고, 권한 비트를 기존 파일에 맞춘다.

@@ -38,7 +38,8 @@ function seedStore(): Store {
     ],
     snippets: [{ id: 's-1', name: '디스크 사용량', body: 'df -h', sendEnter: true }],
     knownHosts: [],
-    settings: { ...DEFAULT_SETTINGS },
+    // 촬영 손잡이 __dtFakeLang: 따로 여는 창(편집 창·비교 창)의 도움말 그림을 그 언어로 찍는다(help-capture).
+    settings: { ...DEFAULT_SETTINGS, ...(typeof (globalThis as Record<string, unknown>).__dtFakeLang === 'string' ? { language: String((globalThis as Record<string, unknown>).__dtFakeLang) } : {}) },
   };
 }
 

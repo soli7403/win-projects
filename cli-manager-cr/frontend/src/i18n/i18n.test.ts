@@ -8,7 +8,7 @@ const SOURCES = import.meta.glob('../**/*.{ts,tsx}', { query: '?raw', import: 'd
 /** 화면 코드: 테스트, i18n 자체, 개발용 가짜 백엔드, 생성물은 뺀다. */
 function isUiSource(path: string): boolean {
   // glob 경로는 이 폴더 기준이라 i18n 자신은 './…' 로 온다.
-  return !/\.test\.tsx?$/.test(path) && !path.startsWith('./') && !/fakeBackend|fakeSftp|\/test\/|\/generated\//.test(path);
+  return !/\.test\.tsx?$/.test(path) && !path.startsWith('./') && !/fakeBackend|fakeSftp|fakeFiles|\/test\/|\/generated\//.test(path);
 }
 
 const HANGUL = /[가-힣]/;

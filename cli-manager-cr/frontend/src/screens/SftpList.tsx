@@ -8,6 +8,8 @@ import type { Entry } from './sftpOps';
 import * as ops from './sftpOps';
 import { t } from '../i18n';
 import { deleteKeyText, isDeleteKey } from '../lib/keys';
+import { liveMark, useCompareMark } from '../state/compareMark';
+import { useWorkspace } from '../state/workspace';
 
 export interface ListProps {
   sid: string;
@@ -67,6 +69,8 @@ function SortHead({ k, label, sort, onSort, right }: { k: SortKey; label: string
 }
 
 export function SftpList(p: ListProps) {
+  // 비교 대상으로 지정한 것 (compare.md §2). 그 세션이 닫히면 없는 것으로 본다.
+  const mark = liveMark(useCompareMark((s) => s.mark), useWorkspace((s) => s.sessions));
   const menuFor = (e: Entry): MenuItem[] => {
     const targets = p.targetsOf(e);
     const n = targets.length;
@@ -80,6 +84,8 @@ export function SftpList(p: ListProps) {
         onSelect: () => p.onOpen(e),
       },
       { label: p.local ? t('sftp.copyTo') : t('sftp.downloadTo'), onSelect: () => void ops.downloadPaths(p.sid, targets.map((t) => t.path), p.local) },
+      // 내장 편집기 (editor.md §1)
+      { label: t('sftp.editInApp'), disabled: e.isDir || n > 1, onSelect: () => void ops.editInApp(p.sid, e.path) },
       {
         label: p.local ? t('sftp.openDefault') : t('sftp.editLocal'),
         disabled: e.isDir || n > 1,
@@ -92,6 +98,14 @@ export function SftpList(p: ListProps) {
         onSelect: () => ops.cdTerminal(e.isDir ? e.path : cur, p.sep),
       },
       { label: t('sftp.copyPath'), onSelect: () => void ops.copyPaths(targets.map((t) => t.path)) },
+      { separator: true },
+      // 다른 패널의 파일·폴더와 비교 (compare.md §2): 한쪽에서 지정하고 다른 쪽에서 비교를 고른다.
+      { label: t('compare.mark'), disabled: n > 1, onSelect: () => ops.markForCompare(p.sid, e) },
+      {
+        label: mark ? t('compare.withMark', { name: mark.name }) : t('compare.withMarkNone'),
+        disabled: n > 1 || !ops.canCompareWithMark(p.sid, e),
+        onSelect: () => void ops.compareWithMark(p.sid, e),
+      },
       { separator: true },
       {
         label: t('common.rename'),
@@ -166,13 +180,15 @@ export function SftpList(p: ListProps) {
       )}
       {p.entries.map((e, i) => {
         const sel = p.selected.has(e.path);
+        const marked = mark?.sessionId === p.sid && mark.path === e.path;
         const perm = e.perm;
         return (
           <div
             key={e.path}
             role="option"
             aria-selected={sel}
-            className={`sftp-row${sel ? ' sel' : ''}${e.isDir && p.dropDir === e.path ? ' drop-target' : ''}`}
+            className={`sftp-row${sel ? ' sel' : ''}${marked ? ' cmp-marked' : ''}${e.isDir && p.dropDir === e.path ? ' drop-target' : ''}`}
+            data-marked={marked || undefined}
             draggable
             onDragStart={(ev) => p.onRowDragStart(ev, e)}
             onDragOver={(ev) => p.onDirDragOver(ev, e.isDir ? e.path : p.path)}

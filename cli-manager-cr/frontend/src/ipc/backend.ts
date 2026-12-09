@@ -29,7 +29,10 @@ export type EventName =
   | 'mlog.dock'
   | 'mlog.lines'
   | 'mlog.focus'
-  | 'mcp.state';
+  | 'mcp.state'
+  | 'editor.request'
+  | 'compare.request'
+  | 'compare.progress';
 
 export type EventHandler = (...args: any[]) => void;
 

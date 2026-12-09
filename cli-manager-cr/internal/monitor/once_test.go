@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -13,7 +14,7 @@ import (
 type onceRunner struct {
 	fnOut    func(szCommand string) (string, bool)
 	errStart error
-	iStops   int
+	iStops   atomic.Int32 // 닫기는 읽기마다 다른 고루틴에서 온다(KI-029)
 	slCmds   []string
 }
 
@@ -30,7 +31,7 @@ func (pRun *onceRunner) StartStream(szCommand string) (io.Reader, func(), error)
 			_ = pWrite.Close()
 		}
 	}()
-	return pRead, func() { pRun.iStops++; _ = pWrite.Close() }, nil
+	return pRead, func() { pRun.iStops.Add(1); _ = pWrite.Close() }, nil
 }
 
 const g_cszOnceLinux = "C cpu  100 0 100 700 100 0 0 0 0 0\nM MemTotal: 1000\nM MemAvailable: 250\n" +

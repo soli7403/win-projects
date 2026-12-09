@@ -39,6 +39,8 @@ type Service struct {
 	pMergedLog *mergedLogState
 	// AI 연결(MCP) (D219)
 	pMcp *mcpState
+	// 내장 편집기·파일 비교 창 (channels_files.go)
+	pFiles *filesState
 }
 
 // G_ciSessionLogKeepDaysDefault 는 설정 sessionLogKeepDays 의 기본값이다 (data/store.md, session.md §6).
@@ -123,6 +125,7 @@ func NewService(szDataDir string, emitter ipc.Emitter) (*Service, error) {
 	pService.registerMonitor()
 	pService.registerMergedLog()
 	pService.registerMcp()
+	pService.registerFiles()
 	// 본창 신호 감시는 두 보조 창을 다 등록한 뒤에 시작한다 — 감시 고루틴이 pMergedLog 를 읽는다(KI-021 ②).
 	// 한계는 띄우는 쪽에서 읽는다(고루틴 안에서 읽으면 시험이 바꾸는 값과 race).
 	go pService.watchHeartbeat(pService.pMonitor, g_durHeartbeatLimit)

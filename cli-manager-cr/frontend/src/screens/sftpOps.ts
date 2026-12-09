@@ -7,6 +7,7 @@ import { useWorkspace } from '../state/workspace';
 import { sendText } from '../lib/termSend';
 import { cdCommandFor, isValidMode, joinWith, quoteFor } from '../lib/sftpPath';
 import { t } from '../i18n';
+import { currentMark, useCompareMark } from '../state/compareMark';
 
 export interface Entry {
   name: string;
@@ -108,6 +109,71 @@ export async function editLocally(sid: string, path: string, local = false): Pro
   } catch (e) {
     toastErr(e);
     return false;
+  }
+}
+
+/** 내장 편집기로 연다(편집 창, editor.md §1). 열 수 없는 파일(한도 초과·이진)은 백엔드가 까닭을 돌려준다. */
+export async function editInApp(sid: string, path: string): Promise<boolean> {
+  try {
+    await getBackend().invoke('editor.open', [{ sessionId: sid, path }]);
+    return true;
+  } catch (e) {
+    toastErr(e);
+    return false;
+  }
+}
+
+/** 비교 대상으로 지정한다 (compare.md §2). */
+export function markForCompare(sid: string, entry: Entry): void {
+  useCompareMark.getState().setMark({ sessionId: sid, path: entry.path, name: entry.name, isDir: entry.isDir });
+  toastInfo(t('compare.marked', { name: entry.name }));
+}
+
+/** 지정해 둔 것과 이 항목을 비교할 수 있는지: 지정이 있고, 종류(파일·폴더)가 같고, 자기 자신이 아니다. */
+export function canCompareWithMark(sid: string, entry: Entry): boolean {
+  const mark = currentMark();
+  return !!mark && mark.isDir === entry.isDir && !(mark.sessionId === sid && mark.path === entry.path);
+}
+
+interface TextProbe {
+  size: number;
+  isDir: boolean;
+  binary: boolean;
+  tooLarge: boolean;
+}
+
+/**
+ * 지정해 둔 것(왼쪽)과 이 항목(오른쪽)을 비교한다: 방식(text·binary)을 묻고 비교 창을 연다.
+ * 파일이 text 한도를 넘거나 글 파일이 아니면 text 를 고를 수 없고 binary 로 하라고 안내한다 (compare.md §2·§3).
+ */
+export async function compareWithMark(sid: string, entry: Entry): Promise<void> {
+  const mark = currentMark();
+  if (!mark || !canCompareWithMark(sid, entry)) return;
+  const a = { sessionId: mark.sessionId, path: mark.path };
+  const b = { sessionId: sid, path: entry.path };
+  const pair = t('compare.pair', { a: mark.name, b: entry.name });
+  const ui = useUi.getState();
+  try {
+    let mode: 'text' | 'binary' | null = null;
+    if (entry.isDir) {
+      const pick = await ui.ask({ title: t('compare.pickTitle'), body: pair, detail: t('compare.pickDirDetail'), okText: 'text', noText: 'binary' });
+      mode = pick === 'yes' ? 'text' : pick === 'no' ? 'binary' : null;
+    } else {
+      const probe = await getBackend().invoke<{ a: TextProbe; b: TextProbe; limit: number }>('compare.probe', [a, b]);
+      const limit = String(Math.round(probe.limit / (1024 * 1024)));
+      const why = probe.a.tooLarge || probe.b.tooLarge ? t('compare.pickTooLarge', { limit }) : probe.a.binary || probe.b.binary ? t('compare.pickBinary') : '';
+      if (why) {
+        const ok = await ui.confirm({ title: t('compare.pickTitle'), body: pair, detail: why, okText: t('compare.toBinary') });
+        mode = ok ? 'binary' : null;
+      } else {
+        const pick = await ui.ask({ title: t('compare.pickTitle'), body: pair, detail: t('compare.pickFileDetail', { limit }), okText: 'text', noText: 'binary' });
+        mode = pick === 'yes' ? 'text' : pick === 'no' ? 'binary' : null;
+      }
+    }
+    if (!mode) return;
+    await getBackend().invoke('compare.open', [{ a, b, mode, isDir: entry.isDir }]);
+  } catch (e) {
+    toastErr(e);
   }
 }
 

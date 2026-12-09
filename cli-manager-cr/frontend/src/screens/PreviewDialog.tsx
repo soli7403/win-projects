@@ -4,7 +4,7 @@ import { FileText } from 'lucide-react';
 import { Modal } from '../ui/Modal';
 import { useUi } from '../state/ui';
 import { getBackend, errorMessage } from '../ipc/backend';
-import { typePaths, editLocally, downloadPaths } from './sftpOps';
+import { typePaths, editLocally, editInApp, downloadPaths } from './sftpOps';
 import { t } from '../i18n';
 
 const NO_PREVIEW = 'preview.unsupported' as const;
@@ -50,6 +50,9 @@ export function PreviewDialog() {
   const onEdit = async () => {
     if (await editLocally(target.sessionId, target.path)) close();
   };
+  const onEditInApp = async () => {
+    if (await editInApp(target.sessionId, target.path)) close();
+  };
   const onDownload = () => void downloadPaths(target.sessionId, [target.path]);
 
   let body;
@@ -69,6 +72,7 @@ export function PreviewDialog() {
         <div className="preview-foot">
           <span className="preview-path" title={target.path}>{target.path}</span>
           <button className="btn" onClick={onType}>{t('preview.typePath')}</button>
+          <button className="btn" onClick={() => void onEditInApp()}>{t('preview.editInApp')}</button>
           <button className="btn" onClick={() => void onEdit()}>{t('preview.editLocal')}</button>
           <button className="btn primary" onClick={onDownload}>{t('common.download')}</button>
         </div>

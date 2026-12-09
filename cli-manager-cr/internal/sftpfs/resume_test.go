@@ -580,6 +580,9 @@ func TestRemoteHash(t *testing.T) {
 	var slCommands []string
 	bFail := false
 	pHash := &remoteHash{fnExec: func(szCommand string) ([]byte, error) {
+		if strings.HasPrefix(szCommand, "printf '%s' ") {
+			return []byte(g_cszQuoteProbe), nil // POSIX 셸: 인용한 글을 그대로 돌려준다
+		}
 		slCommands = append(slCommands, szCommand)
 		if bFail {
 			return nil, errors.New("exit status 127")
@@ -606,6 +609,52 @@ func TestRemoteHash(t *testing.T) {
 	var pNil *remoteHash
 	if _, bOk := pNil.sum("/a"); bOk {
 		t.Fatal("창구가 없으면 bOk=false")
+	}
+}
+
+// 작은따옴표 인용이 통하지 않는 셸(cmd.exe·pwsh·fish)에는 인용이 필요한 이름을 넘기지 않는다 (KI-030).
+func TestRemoteHashQuoteProbe(t *testing.T) {
+	szSum := strings.Repeat("c", 64)
+	for szShell, fnProbe := range map[string]func() ([]byte, error){
+		"cmd":   func() ([]byte, error) { return []byte("'dt a\r\n"), nil },                                    // 작은따옴표가 글자 그대로 나온다
+		"fish":  func() ([]byte, error) { return []byte(strings.Replace(g_cszQuoteProbe, `\\`, `\`, 1)), nil }, // 역슬래시 둘이 하나로
+		"error": func() ([]byte, error) { return nil, errors.New("exit status 1") },
+	} {
+		var slCommands []string
+		iProbes := 0
+		pHash := &remoteHash{fnExec: func(szCommand string) ([]byte, error) {
+			if strings.HasPrefix(szCommand, "printf '%s' ") {
+				iProbes++
+				return fnProbe()
+			}
+			slCommands = append(slCommands, szCommand)
+			return []byte(szSum + "  x\n"), nil
+		}}
+		for _, szPath := range []string{"/d/a&calc.exe", "/d/it's", "/d/a b", "/d/$(id)", "/d/a;b", "/d/`x`", "/d/a|b", "/d/%PATH%"} {
+			if _, bOk := pHash.sum(szPath); bOk {
+				t.Errorf("%s: %q 를 넘겼다", szShell, szPath)
+			}
+			if _, bOk := pHash.sumMany([]string{"/d/plain", szPath}); bOk {
+				t.Errorf("%s: sumMany 가 %q 를 넘겼다", szShell, szPath)
+			}
+		}
+		if len(slCommands) != 0 {
+			t.Errorf("%s: 명령이 나갔다: %v", szShell, slCommands)
+		}
+		if iProbes != 1 {
+			t.Errorf("%s: 인용 확인은 연결마다 한 번이다: %d번", szShell, iProbes)
+		}
+		// 어느 셸에서도 한 낱말인 경로는 확인 없이 넘긴다 (한글 이름 포함)
+		for _, szPlain := range []string{"/data/app-1.2_x/a.log", "/data/한글.txt", "/home/u@h/a+b:c"} {
+			if szGot, bOk := pHash.sum(szPlain); !bOk || szGot != szSum {
+				t.Errorf("%s: %q = %q %v", szShell, szPlain, szGot, bOk)
+			}
+		}
+	}
+	for szPath, bWant := range map[string]bool{"/a/b.c": true, "/a b": false, "/a'b": false, "/a\tb": false, "": false, "/a*": false, "/a\\b": false, "/a=b": false} {
+		if bGot := shellPlainPath(szPath); bGot != bWant {
+			t.Errorf("shellPlainPath(%q) = %v", szPath, bGot)
+		}
 	}
 }
 

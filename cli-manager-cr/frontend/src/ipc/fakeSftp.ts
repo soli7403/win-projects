@@ -3,6 +3,8 @@
 import { IS_MAC } from '../lib/keys';
 import type { SessionInfo } from './types';
 import { isImageName } from '../lib/sftpPath';
+import { createFakeFiles, type FakePlace } from './fakeFiles';
+import { DEMO_APP_CONF, DEMO_DEPLOY_SH, DEMO_NGINX_LOCAL, DEMO_NGINX_SERVER, DEMO_RUN_SH_A, DEMO_RUN_SH_B, DEMO_SITE_CSS } from './fakeDemoFiles';
 
 export interface FakeNode {
   name: string;
@@ -19,7 +21,7 @@ export interface FakeSftpDeps {
   /** 세션 정보(없으면 undefined). */
   sessionOf: (id: string) => SessionInfo | undefined;
   /** 전송·복사 이벤트 발행. */
-  emit: (event: 'transfer.update' | 'copyjob.update', info: unknown) => void;
+  emit: (event: 'transfer.update' | 'copyjob.update' | 'editor.request' | 'compare.request' | 'compare.progress', info?: unknown) => void;
   /** 백엔드 질문(ui.request) — 답(Reply 값)을 돌려준다. 없으면 질문하지 않는다. */
   ask?: (req: Record<string, unknown>) => Promise<unknown>;
 }
@@ -59,8 +61,15 @@ function seedTree(): Map<string, FakeNode> {
     nodes.push(
       n('releases', { isDir: true, mtime: now - DAY * 2, perm: 0o755 }),
       n('backup-2026-12-04.tar.gz', { size: 248 * MB, mtime: now - DAY }),
-      n('deploy.sh', { size: 3 * 1024, mtime: now - DAY * 3, perm: 0o755, content: '#!/bin/sh\nset -e\nsystemctl restart app\n' }),
-      n('nginx.conf', { size: 5 * 1024, mtime: now - DAY * 9, content: 'server {\n  listen 80;\n}\n' }),
+      n('deploy.sh', { size: DEMO_DEPLOY_SH.length, mtime: now - DAY * 3, perm: 0o755, content: DEMO_DEPLOY_SH }),
+      n('nginx.conf', { size: DEMO_NGINX_SERVER.length, mtime: now - DAY * 9, content: DEMO_NGINX_SERVER }),
+      // 폴더 비교 예시: 서버의 releases 와 이 PC 의 deploy.
+      nodeOf(`${HOME}/releases`, '/', 'app.conf', { size: DEMO_APP_CONF.length, mtime: now - DAY * 2, content: DEMO_APP_CONF }),
+      nodeOf(`${HOME}/releases`, '/', 'nginx.conf', { size: DEMO_NGINX_SERVER.length, mtime: now - DAY * 2, content: DEMO_NGINX_SERVER }),
+      nodeOf(`${HOME}/releases`, '/', 'run.sh', { size: DEMO_RUN_SH_A.length, mtime: now - DAY * 2, perm: 0o755, content: DEMO_RUN_SH_A }),
+      nodeOf(`${HOME}/releases`, '/', 'static', { isDir: true, mtime: now - DAY * 2, perm: 0o755 }),
+      nodeOf(`${HOME}/releases/static`, '/', 'site.css', { size: DEMO_SITE_CSS.length, mtime: now - DAY * 2, content: DEMO_SITE_CSS }),
+      nodeOf(`${HOME}/releases/static`, '/', 'logo.png', { size: 18 * 1024, mtime: now - DAY * 2 }),
       nodeOf(`${HOME}/logs`, '/', 'app.log', { size: 12 * MB, mtime: now - 600000 }),
       nodeOf(`${HOME}/logs`, '/', 'error.log', { size: 380 * 1024, mtime: now - 900000 }),
     );
@@ -87,6 +96,21 @@ function seedWinTree(): Map<string, FakeNode> {
     n(down, 'nginx.conf', { size: 5 * 1024, mtime: now - DAY, content: 'server {\n  listen 80;\n}\n' }),
     n(down, 'hotfix.patch', { size: 12 * 1024, mtime: now - 5400000, content: '--- a\n+++ b\n' }),
   ];
+  // 촬영 손잡이 __dtFakeRich: 서버의 releases 와 견줄 이 PC 의 deploy 폴더, 서버 것과 조금 다른 nginx.conf.
+  if ((globalThis as Record<string, unknown>).__dtFakeRich) {
+    const dep = localPath('deploy');
+    const st = localPath('deploy', 'static');
+    const conf = nodes.find((x) => x.path === `${down}${LOCAL_SEP}nginx.conf`);
+    if (conf) Object.assign(conf, { content: DEMO_NGINX_LOCAL, size: DEMO_NGINX_LOCAL.length });
+    nodes.push(
+      n(dep, 'app.conf', { size: DEMO_APP_CONF.length, mtime: now - DAY * 7, content: DEMO_APP_CONF }),
+      n(dep, 'nginx.conf', { size: DEMO_NGINX_LOCAL.length, mtime: now - DAY * 7, content: DEMO_NGINX_LOCAL }),
+      n(dep, 'run.sh', { size: DEMO_RUN_SH_B.length, mtime: now - DAY * 7, content: DEMO_RUN_SH_B }),
+      n(dep, 'README.md', { size: 420, mtime: now - DAY * 7, content: '# deploy\n\nLocal working copy of the release files.\n' }),
+      n(dep, 'static', { isDir: true, mtime: now - DAY * 7 }),
+      n(st, 'site.css', { size: DEMO_SITE_CSS.length, mtime: now - DAY * 7, content: DEMO_SITE_CSS }),
+    );
+  }
   const map = new Map<string, FakeNode>();
   map.set(WIN_HOME, { name: 'demo', path: WIN_HOME, isDir: true, size: 0, mtime: now, perm: 0o755 });
   for (const x of nodes) map.set(x.path, x);
@@ -188,7 +212,29 @@ export function createFakeSftp(deps: FakeSftpDeps): Record<string, (args: unknow
     return id;
   };
 
+  // 편집·비교 채널(fakeFiles.ts)이 쓰는 자리 찾기. 세션 id 가 demo- 로 시작하면 세션 없이 예시 트리를 가리킨다
+  // (개발 서버에서 편집 창·비교 창 페이지를 따로 열 때 — 그 페이지에는 열린 세션이 없다).
+  const place = (id: unknown, path: unknown): FakePlace => {
+    const sid = String(id ?? '');
+    const demo = sid.startsWith('demo-');
+    const info = demo ? undefined : sshSession(id);
+    const fs = demo ? (sid.startsWith('demo-local') ? local : remote) : fsOf(info!);
+    const p = normalizeIn(fs, String(path ?? ''));
+    return {
+      sessionId: sid,
+      title: info?.title ?? (fs === local ? ((globalThis as Record<string, unknown>).__dtFakeLang === 'ko' ? '이 PC' : 'This PC') : sid === 'demo-prod' ? 'web-prod-01' : 'web-stage-01'),
+      local: fs === local,
+      env: info?.env ?? (sid === 'demo-prod' ? 'prod' : undefined),
+      sep: fs.sep,
+      path: p,
+      node: fs.nodes.get(p),
+      children: (dir) => childrenOf(fs, dir),
+      put: (node) => void fs.nodes.set(node.path, node),
+    };
+  };
+
   return {
+    ...createFakeFiles({ place, emit: (event, info) => deps.emit(event, info) }),
     'sftp.home': ([id]) => fsOf(sshSession(id)).home,
     'sftp.list': ([id, path]) => {
       const fs = fsOf(sshSession(id));

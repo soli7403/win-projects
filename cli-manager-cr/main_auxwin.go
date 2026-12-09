@@ -29,6 +29,7 @@ type auxWindowConfig struct {
 	iMinH         int
 	iStateMinW    int // 이보다 작게 저장된 크기는 버린다
 	iStateMinH    int
+	bNoDock       bool   // 본창에 붙지 않는 창(편집 창·비교 창) — 자석 붙이기를 하지 않는다
 	bSlotShrink   bool   // 붙을 때 칸 하나 크기로 줄이고, 떼면 되돌린다(모니터 창 — 칸 배치가 있음)
 	szDockEvent   string // 붙은 쪽이 바뀔 때 화면에 보내는 이벤트
 	szWindowEvent string // 창이 열리고 닫힐 때 본창 화면에 보내는 이벤트
@@ -139,7 +140,7 @@ func (pAux *auxWindow) open() {
 		opt.Width, opt.Height = ws.M_iW, ws.M_iH
 		opt.InitialPosition = application.WindowXY
 		opt.X, opt.Y = ws.M_iX, ws.M_iY
-		if isDockSide(ws.M_szDock) {
+		if isDockSide(ws.M_szDock) && !pAux.cfg.bNoDock {
 			szSavedDock = ws.M_szDock
 			if ws.M_iFloatW >= pAux.cfg.iStateMinW && ws.M_iFloatH >= pAux.cfg.iStateMinH {
 				floatSize = rect{W: ws.M_iFloatW, H: ws.M_iFloatH}
@@ -158,7 +159,9 @@ func (pAux *auxWindow) open() {
 
 	// 자석 붙이기(D184): 끌기·크기 조절을 놓았을 때 본창 가장자리 가까이면 붙인다. 다시 열 때는 붙어 있던 쪽에 붙인다
 	// (그쪽에 다른 보조 창이 붙어 있으면 떠 있는 채로, D189). 놓은 때를 아는 방법은 OS 마다 다르다(watchDragEnd).
-	watchDragEnd(pAux, pWin)
+	if !pAux.cfg.bNoDock {
+		watchDragEnd(pAux, pWin)
+	}
 	var onceDock sync.Once
 	pWin.OnWindowEvent(events.Common.WindowRuntimeReady, func(*application.WindowEvent) {
 		onceDock.Do(func() {

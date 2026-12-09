@@ -303,7 +303,9 @@ In the right-click menu of a serial pane (while connected).
 ::: mac
    - Upload: drag files from Finder onto the list
 :::
-   - Download / edit: right-click a file > Download / "Edit with an app on this PC" (saving uploads it back)
+   - Download: right-click a file > Download
+   - Edit: right-click a file > **Edit** (inside DariTerm — see "Editing files" below) / "Edit with an app on this PC" (opens another program; saving uploads it back)
+   - Compare: right-click a file or folder > **Select for compare**, then right-click in another file list > Compare (see "Comparing files and folders" below)
    - Preview: double-click a file
    - Sort: click the Name, Size or Modified header (folders stay on top)
    - [Move terminal to this folder]: `cd` to the folder you are viewing
@@ -321,6 +323,77 @@ If the connection drops during a transfer, the temporary file (`.dtpart-`) is ke
 - A resumed file is checked against the source (checksum) when it finishes. If it differs, the transfer fails and the received file is deleted.
 - If the server cannot calculate a checksum (SFTP-only accounts and the like), you are asked whether to verify. Verifying reads the whole file again, so it takes time.
 - If the partial file is 1 MB or smaller, or the source has changed, the transfer starts over without asking. Server-to-server copies are not resumed.
+
+## Editing files (built-in editor) {#editor}
+
+Open a text file on a server or on this PC (config files, scripts, logs) inside DariTerm, change it and save it. No need to download it or start `vi` in the terminal.
+
+::: win
+![Editor window — tabs, find and replace, syntax colors, status bar](editor.png)
+:::
+
+- **Opening**: right-click a file in the file list > **Edit**, or [Edit] in the preview window. The **editor window** opens separately, with one tab per file. A file that is already open just gets its tab selected.
+- **Which files**: text files up to 10 MB. Larger files and non-text (binary) files are not opened.
+- **Save**: [[Ctrl+S]] or [Save]. A tab with unsaved changes shows a dot next to its name.
+  - The file is written to a temporary name in the same folder (`name.dtpart-xxxxxxxx`) and renamed when complete. If the connection drops while saving, the original file is untouched; file permissions are kept.
+  - If the file was **changed somewhere else after you opened it**, DariTerm asks before overwriting — [Overwrite] · [Reload] (your changes are lost) · [Cancel]. Whether it changed is judged by the file's contents.
+  - If a file was opened with garbled characters (the bar at the top is showing) and you save it as it is, DariTerm asks first — saving loses the original contents at the garbled places for good. Reopen it with the right encoding, then save.
+  - Files on a **production (prod) server** ask for confirmation the first time you save in each tab.
+- **Save as**: [[Ctrl+Shift+S]] or [Save as].
+  - **Another path on the same server**: type the path. If that file exists you are asked whether to overwrite it. After saving, the tab points to the new file.
+  - **A copy on this PC**: writes the current text to the place you pick in the save dialog. The tab keeps pointing to the server file.
+- **Find and replace**: [[Ctrl+F]] · [[Ctrl+H]] — match case, regular expression, whole word, [replace all]. Enter goes to the next match, Shift+Enter to the previous one. [[Ctrl+G]] jumps to a line number.
+- **Garbled text — change the encoding**: the encoding is detected when a file is opened. If the guess is wrong, click the encoding in the status bar (for example `UTF-8`) and pick one under **Reopen with encoding**: UTF-8 · UTF-8 BOM · UTF-16 LE/BE · CP949 (EUC-KR) · Shift_JIS · EUC-JP · GBK · Big5 · Latin-1. A banner at the top tells you when some characters could not be read. The file itself is not changed.
+  - **To convert the file to another encoding**, pick it under **Save with encoding** in the same menu and save. If the text contains a character that encoding cannot represent, nothing is saved and you are told which character on which line (it is never replaced with a question mark).
+- **Line endings**: `LF` / `CRLF` in the status bar. They are kept as read; click to change. If a file mixes both, the more common one is used and a bar at the top tells you — saving makes them all the same.
+- **Syntax colors**: the language is taken from the file name (or a `#!` first line) — shell scripts, PowerShell, Python, Perl, Ruby, Lua, HTML, CSS, JavaScript, TypeScript, JSON, XML, YAML, TOML, INI/conf, Nginx, Dockerfile, SQL, Markdown, Go, Rust, C/C++, Java, Diff. Click the language name in the status bar to change it.
+- Closing a tab with unsaved changes asks whether to save; closing the editor window or the app also asks while files are unsaved.
+- If the server connection drops, the tabs and your changes stay. Save after it reconnects, or rescue the text with Save as > **A copy on this PC**.
+- The editor window moves independently of the main window (it does not snap to it). While the app is locked, its contents and file names are hidden and nothing is saved until you unlock.
+- To edit with another program instead, right-click > "Edit with an app on this PC" still works.
+
+## Comparing files and folders {#compare}
+
+See whether two files (or two folders) in different places are the same, and where they differ. Server and server, server and this PC, or two folders on the same server all work. Server files are not downloaded — only as much as needed is read.
+
+1. In one file list, right-click a file (or folder) > **Select for compare**. The row is highlighted, and every open file list shows a `Compare: name (server)` line at the bottom (✕ clears it).
+2. In another file list (another tab, another server, this PC), right-click the other one > **Compare with 'name'...**. Files compare with files, folders with folders.
+3. Choose **text** or **binary** and the **compare window** opens. The left side is the one you selected first. The selection stays, so you can go on comparing the same item with others.
+
+### text — differences side by side
+
+::: win
+![Compare window, text — changed lines and the characters changed inside them](compare.png)
+:::
+
+- Lines are aligned and shown side by side; inside a changed line the changed characters are marked more strongly. Long runs of equal lines are folded (click to unfold).
+- At the top: the **number of differences** and ▲ ▼ (previous / next difference). **Ignore whitespace differences** treats lines that differ only in spaces and tabs as equal and does not mark them. Lines that differ only in line endings (LF vs CRLF) are not counted; a note tells you.
+- If text looks garbled, click the encoding in that side's header to change it (each side separately).
+- Nothing is edited in the compare window. The pencil icon in a side's header opens that file in the editor window.
+- **Files over 10 MB and non-text files are not compared as text** (they are never cut short and compared). You get a note and a [Compare as binary] button.
+
+### binary — size · first 5 KB · last 5 KB · checksum
+
+::: win
+![Compare window, binary — table and hex view](compare-binary.png)
+:::
+
+- Compares **size → first 5 KB → last 5 KB → checksum (SHA-256)** in that order and tells you whether the two files are the same. Works for files of any size.
+- If an earlier step already differs, the checksum is not computed (it takes time on large files). Press [Calculate] in the table if you need the values. Click a value to copy it.
+- A server file's checksum is computed on the server (`sha256sum`, or `shasum`). If the server cannot do it, the file is read and the checksum computed on this PC, which is slow for large files — progress is shown and you can [Cancel].
+- The **hex view** below shows the differing bytes in the first and last 5 KB.
+
+### Folders
+
+::: win
+![Compare window — folder comparison list](compare-folder.png)
+:::
+
+- Both folders are walked including subfolders, entries are paired by name and shown as **different · left only · right only · same**. **Show differences only** is on by default.
+- File pairs are judged with the mode you chose — text reads and compares the contents (pairs over 10 MB are judged as binary), binary uses size, the first and last 5 KB, and the checksum.
+- **Double-click** a file row to open that file's comparison; [Back to folders] returns to the list.
+- Up to 5,000 entries per side and 20 levels deep are walked. Beyond that, only what was walked is compared and you are told. Links are not followed.
+- Files and folders that cannot be read (no permission) are marked **Could not read** and the rest is still compared. While anything is unread, the folders are not reported as the same.
 
 ## ZMODEM (sz · rz) {#zmodem}
 

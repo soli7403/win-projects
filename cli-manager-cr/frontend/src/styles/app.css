@@ -121,6 +121,8 @@ button { font: inherit; color: inherit; }
   position: fixed; z-index: 200; min-width: 200px; padding: 5px; border-radius: 9px;
   background: var(--panel); border: 1px solid var(--border); box-shadow: var(--shadow);
   animation: fade 0.08s ease-out;
+  /* 항목이 많은 메뉴(편집 창의 인코딩·언어)는 창 높이 안에서 스크롤한다 */
+  max-height: calc(100vh - 16px); overflow-y: auto; box-sizing: border-box;
 }
 .ctx-item {
   display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 10px; border: none; border-radius: 6px;

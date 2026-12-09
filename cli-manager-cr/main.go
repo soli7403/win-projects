@@ -134,6 +134,10 @@ func main() {
 				return true
 			}
 			pMain := winHost.main()
+			if pMain != nil && winHost.pService != nil && winHost.pService.EditorDirtyCount() > 0 {
+				go pMain.Close() // 편집 창에 저장하지 않은 파일이 있다 — 본창 닫기 확인으로
+				return false
+			}
 			if pMain == nil || winHost.quitIfNothingToAsk() {
 				return true
 			}
@@ -191,6 +195,9 @@ func main() {
 	pMergedLogWin := newMergedLogWindow(winHost, auxWins)
 	app.SetMergedLogHost(pMergedLogWin) // 통합 로그 창 (D188)
 	slAuxWins = []*auxWindow{pMonitorWin.auxWindow, pMergedLogWin.auxWindow}
+	// 편집 창·비교 창은 본창에 붙지 않으므로 자석 목록(slAuxWins)에 넣지 않는다.
+	pFileWins := newFileWindows(winHost)
+	app.SetFileWindowsHost(pFileWins)
 	// 보조 창이 본창에 붙어 있으면 본창을 옮기거나 크기를 바꿀 때 따라간다 (자석, D184·D189).
 	for _, evt := range []events.WindowEventType{events.Common.WindowDidMove, events.Common.WindowDidResize, events.Common.WindowRestore} {
 		mainWin.OnWindowEvent(evt, func(*application.WindowEvent) {
@@ -217,7 +224,7 @@ func main() {
 		if winHost.closing() {
 			return
 		}
-		if winHost.beforeClose() {
+		if !pFileWins.confirmDiscard(mainWin) || winHost.beforeClose() {
 			pEvent.Cancel()
 			return
 		}
