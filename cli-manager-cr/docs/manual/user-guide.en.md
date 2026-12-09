@@ -95,6 +95,7 @@ When asked for a password, tick **"Save encrypted and sign in automatically next
 | Move between panes | Alt+Arrow keys |
 | Maximize one pane | Ctrl+Shift+Enter |
 | Switch tabs | Ctrl+Tab, Ctrl+1–9 |
+| Reach tabs that do not fit | Mouse wheel over the tabs, the ‹ › buttons to the right of the tabs, or pick from ˅ (tab list) |
 | Type the same command into several servers | Ctrl+Shift+B (broadcast input on/off) |
 | Close | Ctrl+Shift+W |
 | Two side-by-side views | Right-click a tab → "Move to right side", or drag a tab to the right edge and drop it when "Drop here to split left and right" appears |

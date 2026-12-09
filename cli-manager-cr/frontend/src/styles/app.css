@@ -129,6 +129,10 @@ button { font: inherit; color: inherit; }
   background: transparent; font-size: 12.5px; text-align: left; cursor: pointer; color: var(--fg);
 }
 .ctx-item .kbd { margin-left: auto; }
+/* 상태 점이 있는 항목(탭 목록, D238): 긴 제목은 말줄임표, 선택된 줄은 오른쪽 끝에 ✓ */
+.ctx-item.marked .ctx-label { min-width: 0; max-width: 380px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ctx-item .ctx-check { margin-left: auto; flex: none; }
+.ctx-item:hover:not(:disabled) .dot.activity { background: #fff; }
 .ctx-item:hover:not(:disabled) { background: var(--accent); color: #fff; }
 .ctx-item.danger:hover:not(:disabled) { background: var(--danger); }
 .ctx-item:disabled { opacity: 0.4; color: var(--fg-3); filter: grayscale(1); cursor: not-allowed; }
@@ -200,6 +204,19 @@ button { font: inherit; color: inherit; }
 .rail { width: 38px; flex: none; display: flex; flex-direction: column; align-items: center; background: var(--bg); border-right: 1px solid var(--border); }
 .sidebar { flex: none; }
 .tabbar { display: flex; align-items: flex-end; gap: 2px; height: 100%; min-width: 0; flex: 0 1 auto; overflow: hidden; }
+/* 탭 구역: 탭이 최소 폭까지 줄고도 넘치면 좌우로 옮겨 본다. + · SFTP 는 이 밖에 고정 (D238, shell.md §2.1a)
+   overflow 는 auto 가 아니라 hidden: 코드로만 옮긴다(휠·‹ ›·선택 탭·끌기). auto 면 끌 때 브라우저의 자동 스크롤이 겹쳐
+   속도가 명세(약 500px/초)의 두 배를 넘고, 가운데 버튼의 자동 스크롤 모드도 걸린다.
+   탭의 최소 폭은 .tab 의 고정 120px 그대로 둔다 — %·min() 으로 바꾸면 탭 구역의 내용 너비 계산에서 0 으로 풀려
+   제목이 짧은 탭 몇 개만으로 넘친다. */
+.tab-strip {
+  display: flex; align-items: flex-end; gap: 2px; height: 100%; min-width: 0; flex: 0 1 auto;
+  overflow: hidden;
+}
+.tabbar > .icon-btn { flex: none; }
+/* 넘칠 때만 나오는 ‹ › ˅ */
+.tab-nav { display: flex; align-items: flex-end; gap: 2px; flex: none; margin-left: 2px; }
+.tab-nav .icon-btn { width: 22px; flex: none; }
 .tab {
   height: 32px; margin-top: 5px; min-width: 120px; max-width: 220px; display: flex; align-items: center; gap: 6px;
   padding: 0 8px 0 12px; border-radius: 8px 8px 0 0; background: transparent; border: 1px solid transparent;
@@ -398,7 +415,7 @@ button { font: inherit; color: inherit; }
   pointer-events: none; color: #fff;
 }
 .empty-pane { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; color: var(--fg-2); }
-.tab.drop { outline: 1px dashed var(--accent); }
+.tab.drop { outline: 1px dashed var(--accent); outline-offset: -1px; }
 /* 탭의 창 수 배지 (D122): 기본 글자색 + 그 글자색을 18% 섞은 반투명 바탕.
    바탕을 탭 배경 위에 겹치므로 선택·비선택, 세션 색 배경, 다크·라이트 어디서나 글자와 알약 모양이 보인다. */
 .tab-badge {

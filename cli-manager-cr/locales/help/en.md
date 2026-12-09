@@ -171,6 +171,7 @@ Server passwords, keys, and jump-server and proxy accounts are stored in the **v
 | Move between panes | Alt+arrow keys |
 | Maximize one pane | Ctrl+Shift+Enter |
 | Switch tabs | Ctrl+Tab, Ctrl+1–9 |
+| Reach tabs that do not fit | Mouse wheel over the tabs, the ‹ › buttons to the right of the tabs, or pick from ˅ (tab list) |
 | Type into several servers | Ctrl+Shift+B — input goes to every pane in the tab (broadcast) |
 | Split the window left/right | Right-click a tab > Send to right side, or drag a tab to the right edge |
 | Close a tab | Ctrl+Shift+W |
@@ -178,6 +179,7 @@ Server passwords, keys, and jump-server and proxy accounts are stored in the **v
 - In a tab with broadcast on, **commands and macros also run** in every connected pane of that tab.
 - The chain icon at the top left types into the panes of **all visible tabs**.
 - With Settings > Connection "Restore last layout" on, the next launch reconnects with the same tabs and panes.
+- **When there are more tabs than fit in the tab bar**, **‹ › ˅** appear to the right of the tabs (before the + button). ‹ › scroll toward the hidden tabs, and ˅ lists every tab of that view (the current one has a ✓) — pick one to go to it. The mouse wheel over the tabs scrolls them too. Moving to a hidden tab with Ctrl+Tab and the like makes the tab bar follow it, and holding a dragged tab at either end of the visible tabs (on the right, just before ‹) scrolls that way so you can drop it on a hidden position.
 
 ### Server OS
 

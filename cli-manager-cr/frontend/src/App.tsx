@@ -149,7 +149,8 @@ export function App() {
       {!locked && <ErrorBoundary variant="dialog" label={t('import.title')} onDismiss={() => useUi.getState().closeImportDialog()}><ImportDialog /></ErrorBoundary>}
       {!locked && help.open && <ErrorBoundary variant="dialog" label={t('help.title')} onDismiss={() => useUi.getState().closeHelp()}><HelpDialog key={help.topic ?? ''} /></ErrorBoundary>}
       <DialogHost />
-      <ContextMenuHost />
+      {/* 잠기면 떠 있던 메뉴(서버 이름이 보이는 탭 목록 등)를 닫고 그리지 않는다 (D238 red team) */}
+      {!locked && <ContextMenuHost />}
       <Toasts />
     </ErrorBoundary>
   );

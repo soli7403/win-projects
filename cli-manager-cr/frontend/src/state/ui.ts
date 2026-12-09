@@ -38,6 +38,10 @@ export interface MenuItem {
   danger?: boolean;
   disabled?: boolean;
   separator?: boolean;
+  /** 라벨 앞의 상태 점(탭의 상태 점과 같은 이름: connected·connecting·reconnecting·closed·error·activity). 탭 목록 메뉴가 쓴다(D238). */
+  dot?: string;
+  /** 오른쪽 끝의 선택 표시 ✓ (D238). */
+  checked?: boolean;
   onSelect?: () => void;
 }
 
@@ -93,8 +97,9 @@ interface UiState {
   sidebarOpen: boolean;
   toggleSidebar: () => void;
   dialogs: DialogReq[];
-  menu: { x: number; y: number; items: MenuItem[] } | null;
-  openMenu: (x: number, y: number, items: MenuItem[]) => void;
+  /** below: (x, y) 아래로만 편다 — 위로 끌어올리지 않고 아래 남은 높이 안에서 스크롤한다(버튼에 붙여 띄우는 탭 목록, D238). */
+  menu: { x: number; y: number; items: MenuItem[]; below?: boolean } | null;
+  openMenu: (x: number, y: number, items: MenuItem[], opts?: { below?: boolean }) => void;
   closeMenu: () => void;
   /** 확인 대화상자. 예=true, 아니오·Esc·X·바깥 클릭=false. */
   confirm: (opts: ConfirmOptions) => Promise<boolean>;
@@ -176,7 +181,7 @@ export const useUi = create<UiState>((set, get) => ({
   toggleSidebar: () => set((s) => ({ sidebarOpen: !s.sidebarOpen })),
   dialogs: [],
   menu: null,
-  openMenu: (x, y, items) => set({ menu: { x, y, items } }),
+  openMenu: (x, y, items, opts) => set({ menu: { x, y, items, below: opts?.below } }),
   closeMenu: () => set({ menu: null }),
   confirm: (opts) =>
     new Promise<boolean>((resolve) => set((s) => ({ dialogs: [...s.dialogs, { kind: 'confirm', opts, resolve }] }))),
