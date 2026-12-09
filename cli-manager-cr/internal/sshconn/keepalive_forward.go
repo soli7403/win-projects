@@ -121,7 +121,11 @@ func (pConn *Conn) StartForwards(slForwards []Forward) ([]io.Closer, []ForwardRe
 			ln, result.Err = pConn.Client.Listen("tcp", szBindAddr)
 			if result.Err == nil {
 				ln, result.pStats = counted(ln)
-				go acceptLoop(ln, func() (net.Conn, error) { return net.Dial("tcp", szDest) })
+				fnDial := fw.Dial
+				if fnDial == nil {
+					fnDial = func() (net.Conn, error) { return net.Dial("tcp", szDest) }
+				}
+				go acceptLoop(ln, fnDial)
 			}
 		default:
 			ln, result.Err = net.Listen("tcp", szBindAddr)

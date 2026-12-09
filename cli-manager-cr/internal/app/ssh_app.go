@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -107,10 +109,26 @@ func (pService *Service) sshDialer(record hostRecord) (session.Dialer, func()) {
 			return nil, errShell
 		}
 		sess := &sshSession{Shell: shell, conn: conn, password: tgt.Password}
-		sess.closers, sess.forwards = conn.StartForwards(forwardsOf(record))
+		// 포워딩 설정은 접속할 때마다 다시 읽는다: 서버 수정에서 저장한 뒤 열린 창을 [재연결]해도 적용된다 (D237).
+		slFwdRecords := record.M_slForwards
+		if record.M_szId != "" {
+			if fresh, bFound := pService.findHost(record.M_szId); bFound {
+				slFwdRecords = fresh.M_slForwards
+			}
+		}
+		iMcpPort, bMcpOn := pService.mcpTarget()
+		sess.closers, sess.forwards = conn.StartForwards(forwardsOf(slFwdRecords, iMcpPort, pService.dialMcp))
 		// 결과는 들여 쓴 여러 줄로 한 번에 알린다 (protocols.md §2.5, D136).
 		if szBlock := session.MsgForwards(sess.Forwards()); szBlock != "" {
 			notify(szBlock)
+		}
+		// AI 연결용 포워딩을 걸었는데 이 PC 의 AI 연결이 듣고 있지 않으면 알린다 — 서버의 AI 도구가 "연결 거부"만 보게 된다 (D237).
+		// 그 포워딩이 실패했으면(서버의 그 포트를 남이 쓰고 있다) 따로 알린다 — 서버의 AI 도구가 그쪽으로 토큰을 보낼 수 있다.
+		switch bHas, bFailed := mcpForwardState(slFwdRecords, sess.forwards); {
+		case bFailed:
+			notify(session.MsgMcpForwardFailed())
+		case bHas && !bMcpOn:
+			notify(session.MsgMcpForwardOff())
 		}
 		conn.StartKeepalive(record.M_iKeepaliveSec, func() { _ = sess.Close() })
 		return sess, nil
@@ -292,10 +310,69 @@ func forwardInfos(slResults []sshconn.ForwardResult) []session.ForwardInfo {
 	return slInfos
 }
 
+// mcpTarget 은 이 PC 의 AI 연결(MCP)이 쓰는 포트와, 지금 듣고 있는지를 돌려준다.
+func (pService *Service) mcpTarget() (int, bool) {
+	pState := pService.pMcp
+	if pState == nil {
+		return G_ciMcpPortDefault, false
+	}
+	pState.mtxData.Lock()
+	defer pState.mtxData.Unlock()
+	return pState.cfg.M_iPort, pState.pRun != nil
+}
+
+// dialMcp 는 AI 연결용 포워딩으로 들어온 연결을 이 PC 의 AI 연결에 잇는다 (D237).
+// 대상은 들어오는 연결마다 정한다: 지금 듣고 있는 AI 연결의 포트로만 잇고, 듣고 있지 않으면 잇지 않는다.
+// 설정된 포트로 무조건 이으면, AI 연결이 꺼져 있거나 포트를 못 열었을 때 그 포트를 쓰는 이 PC 의 다른 프로그램이 서버 사용자에게 열린다.
+func (pService *Service) dialMcp() (net.Conn, error) {
+	pState := pService.pMcp
+	if pState == nil {
+		return nil, errMcpNotListening
+	}
+	// 잠근 채로 잇는다: AI 연결을 끄거나 포트를 바꾸는 쪽도 이 잠금 안에서 pRun 을 비운 뒤에 닫으므로,
+	// 포트를 확인한 뒤 잇기 전에 그 포트의 주인이 바뀌는 틈이 없다. 이 PC 안의 접속이라 곧바로 끝난다.
+	pState.mtxData.Lock()
+	defer pState.mtxData.Unlock()
+	if pState.pRun == nil || pState.pRun.Stopped() {
+		return nil, errMcpNotListening
+	}
+	szAddr := net.JoinHostPort("127.0.0.1", strconv.Itoa(pState.pRun.Port()))
+	return net.DialTimeout("tcp", szAddr, g_cdurMcpDialTimeout)
+}
+
+// g_cdurMcpDialTimeout 은 이 PC 의 AI 연결에 잇는 시한이다.
+const g_cdurMcpDialTimeout = 2 * time.Second
+
+var errMcpNotListening = errors.New("mcp: not listening")
+
+// mcpForwardState 는 AI 연결용 포워딩이 있는지와, 그것이 실패했는지를 돌려준다. slResults 는 slRecords 와 같은 순서다.
+func mcpForwardState(slRecords []forwardRecord, slResults []sshconn.ForwardResult) (bHas bool, bFailed bool) {
+	for i, fw := range slRecords {
+		if !fw.M_bMcp {
+			continue
+		}
+		bHas = true
+		if i < len(slResults) && slResults[i].Err != nil {
+			bFailed = true
+		}
+	}
+	return bHas, bFailed
+}
+
 // forwardsOf 는 서버의 포워딩 설정을 연결 쪽 형식으로 바꾼다.
-func forwardsOf(record hostRecord) []sshconn.Forward {
-	out := make([]sshconn.Forward, 0, len(record.M_slForwards))
-	for _, fw := range record.M_slForwards {
+// AI 연결용 항목(mcp)은 종류 R, 서버 쪽은 127.0.0.1, 대상은 이 PC 의 AI 연결(fnMcpDial, 표시용 포트 iMcpPort)이다.
+// 서버 쪽 포트를 비워 두었거나 범위 밖이면 AI 연결 포트와 같게 한다 (D237).
+func forwardsOf(slRecords []forwardRecord, iMcpPort int, fnMcpDial func() (net.Conn, error)) []sshconn.Forward {
+	out := make([]sshconn.Forward, 0, len(slRecords))
+	for _, fw := range slRecords {
+		if fw.M_bMcp {
+			iBind := fw.M_iBindPort
+			if iBind <= 0 || iBind > 65535 {
+				iBind = iMcpPort
+			}
+			out = append(out, sshconn.Forward{Type: "R", BindHost: "127.0.0.1", BindPort: iBind, DestHost: "127.0.0.1", DestPort: iMcpPort, Dial: fnMcpDial})
+			continue
+		}
 		out = append(out, sshconn.Forward{
 			Type:     fw.M_szType,
 			BindHost: fw.M_szBindHost,

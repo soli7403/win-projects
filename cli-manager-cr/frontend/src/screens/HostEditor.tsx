@@ -16,11 +16,12 @@ import {
 } from '../lib/hostForm';
 import { applyHost, buildHostFromForm, credKeyFile, keyFileName } from '../lib/hostSave';
 import { ForwardsTable, JumpDirectCard, ProxyCard, SerialFields } from './HostEditorParts';
+import { HostAiTab } from './HostEditorAi';
 import { LoginScriptTable } from './LoginScriptTable';
 import { TriggerRuleList } from './SettingsRules';
 import { t } from '../i18n';
 
-type Tab = 'basic' | 'auth' | 'adv' | 'fwd' | 'auto';
+type Tab = 'basic' | 'auth' | 'adv' | 'fwd' | 'ai' | 'auto';
 
 // 선택 목록은 그릴 때 언어에 맞춰 만든다(D75).
 const PROTOCOLS = (): { value: Protocol; label: string }[] => [
@@ -203,7 +204,7 @@ export function HostEditor({ hostId, groupId }: Props) {
       refreshPorts();
     }
     if (next !== 'ssh' && tab === 'auth') setTab('basic');
-    if (next !== 'ssh' && tab === 'fwd') setTab('basic');
+    if (next !== 'ssh' && (tab === 'fwd' || tab === 'ai')) setTab('basic');
     if (next === 'local' && tab === 'auto') setTab('basic');
   };
 
@@ -335,6 +336,7 @@ export function HostEditor({ hostId, groupId }: Props) {
     ...(isSsh ? [{ id: 'auth' as Tab, label: t('host.tabAuth') }] : []),
     { id: 'adv', label: t('host.tabAdv') },
     ...(isSsh ? [{ id: 'fwd' as Tab, label: t('host.tabFwd') }] : []),
+    ...(isSsh ? [{ id: 'ai' as Tab, label: t('host.tabAi') }] : []), // 서버의 AI 도구 → 이 PC 의 AI 연결(원격 포워딩, D237)
     { id: 'auto' as Tab, label: t('host.tabAuto') }, // 모든 프로토콜(로컬은 서버별 트리거만, D149)
   ];
   const curTab = tabs.some((t) => t.id === tab) ? tab : 'basic';
@@ -669,6 +671,8 @@ export function HostEditor({ hostId, groupId }: Props) {
         )}
 
         {curTab === 'fwd' && isSsh && <ForwardsTable rows={forwards} onChange={setForwards} />}
+
+        {curTab === 'ai' && isSsh && <HostAiTab rows={forwards} onChange={setForwards} />}
 
         {curTab === 'auto' && (
           <>

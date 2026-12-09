@@ -94,6 +94,16 @@ func MsgTmuxMissing() string {
 	return notice(G_cszColorWarn, i18n.T("be.session.tmuxMissing"))
 }
 
+// MsgMcpForwardOff 는 AI 연결용 포워딩을 걸었지만 이 PC 의 AI 연결이 꺼져 있다는 안내다 (D237).
+func MsgMcpForwardOff() string {
+	return notice(G_cszColorWarn, i18n.T("be.fwd.mcpOff"))
+}
+
+// MsgMcpForwardFailed 는 AI 연결용 포워딩이 실패했다는 경고다: 서버의 그 포트를 다른 창·다른 사용자가 쓰고 있다 (D237).
+func MsgMcpForwardFailed() string {
+	return notice(G_cszColorWarn, i18n.T("be.fwd.mcpFail"))
+}
+
 // MsgForwards 는 포트 포워딩 설정 결과를 여러 줄로 적는다 (protocols.md §2.5, D136).
 // 첫 줄은 개수(실패가 있으면 실패 수도), 그 아래에 포워딩마다 한 줄씩 들여 쓴다. 듣는 주소는 폭을 맞춘다.
 // 실패한 줄은 빨강이다. 포워딩이 없으면 빈 글자다.

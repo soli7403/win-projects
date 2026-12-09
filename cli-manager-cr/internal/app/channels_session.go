@@ -90,6 +90,9 @@ type forwardRecord struct {
 	M_iBindPort  int    `json:"bindPort"`
 	M_szDestHost string `json:"destHost"`
 	M_iDestPort  int    `json:"destPort"`
+	// M_bMcp 는 "서버의 AI 도구가 이 PC 의 AI 연결(MCP)에 접속"하려는 원격 포워딩이다 (D237, 서버 편집 > AI 연결 탭).
+	// 종류는 R 로 보고, 대상은 저장된 값이 아니라 연결할 때 이 PC 의 AI 연결 포트로 정한다.
+	M_bMcp bool `json:"mcp"`
 }
 
 // localRecord 는 서버의 로컬 셸 설정이다 (data/store.md §3 local).

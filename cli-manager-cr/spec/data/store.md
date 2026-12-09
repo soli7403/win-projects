@@ -58,7 +58,7 @@
 | keepSession | 불리언(선택) | 세션 유지(tmux) |
 | tmuxName | 문자열(선택) | 비우면 서버 별칭(로컬은 폴더 이름) |
 | keepaliveSec | 숫자 | 새 서버 기본 30 |
-| forwards | 배열 | 포트 포워딩: id, type(`L`/`R`/`D`), bindHost, bindPort, destHost, destPort. `D`(동적, 2026-11-23 D109)는 destHost·destPort 를 쓰지 않는다 |
+| forwards | 배열 | 포트 포워딩: id, type(`L`/`R`/`D`), bindHost, bindPort, destHost, destPort. `D`(동적, 2026-11-23 D109)는 destHost·destPort 를 쓰지 않는다. 선택 `mcp`(true, 2026-12-09 D237): 서버의 AI 도구가 이 PC 의 AI 연결에 접속하려는 원격 포워딩 — type·bindHost·destHost·destPort 는 쓰지 않고(protocols.md §2.5) bindPort 만 서버 쪽 포트로 쓴다(0 이면 이 PC 의 AI 연결 포트와 같게). 화면은 켤 때 type `R`, bindHost·destHost `127.0.0.1`, destPort 에 그때의 AI 연결 포트(못 읽었으면 47821)를 함께 적어 둔다 — 이 필드를 모르는 옛 판은 그 값대로 보통 포워딩으로 건다 |
 | serial | 객체(선택) | path, baudRate, dataBits(5/6/7/8), parity(`none` `even` `odd` `mark` `space`), stopBits(1/1.5/2), flowControl(`none` `rtscts` `xonxoff`), enterSends(`CR` `LF` `CRLF`), localEcho |
 | local | 객체(선택) | shell, cwd (비우면 기본 셸·홈 폴더) |
 | notes | 문자열(선택) | |

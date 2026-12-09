@@ -51,7 +51,7 @@ DariTerm 이 MCP(Model Context Protocol) 서버가 되고 AI 도구가 클라이
   - gemini 는 범위를 주지 않으면 지금 폴더(프로젝트)에만 등록하므로 `--scope user` 를 붙인다. gemini CLI 0.72.0 으로 확인했다.
   - codex CLI 의 `codex mcp add` 에는 토큰이나 머리말을 그대로 넣는 옵션이 없다(환경 변수 이름만 받는다). 그래서 명령 대신 설정 파일에 넣을 내용을 보인다. 공개 문서의 `http_headers`("머리말 이름 → 고정 값")를 따랐고, 실제 codex CLI 로는 확인하지 못했다.
 
-- **리버스 터널**(2026-12-08, D222): AI 도구가 이 PC 가 아니라 SSH 로 접속한 서버에서 돌 때(VS Code Remote-SSH 등) 쓰는 길이다. DariTerm 은 그대로 `127.0.0.1` 에만 듣고 터널을 스스로 열지 않는다 — 사용자가 자기 SSH 연결에 `RemoteForward {port} 127.0.0.1:{port}` 를 넣어 서버의 `127.0.0.1:{port}` 를 이 PC 로 잇는다. 설정 화면은 그 한 줄을 보이고 복사하게만 한다(ui/settings.md §9a).
+- **리버스 터널**(2026-12-08, D222): AI 도구가 이 PC 가 아니라 SSH 로 접속한 서버에서 돌 때(VS Code Remote-SSH 등) 쓰는 길이다. DariTerm 은 그대로 `127.0.0.1` 에만 듣는다. **DariTerm 으로 접속하는 서버**는 서버 수정 > AI 연결 탭에서 켜면 DariTerm 의 SSH 연결이 그 원격 포워딩을 건다(2026-12-09, D237, protocols.md §2.5 · ui/host-editor.md §1.4b). 다른 SSH 프로그램으로 접속할 때는 사용자가 자기 SSH 연결에 `RemoteForward {port} 127.0.0.1:{port}` 를 넣어 서버의 `127.0.0.1:{port}` 를 이 PC 로 잇는다. 설정 화면은 그 한 줄을 보이고 복사하게만 한다(ui/settings.md §9a).
   - 서버 쪽 AI 도구는 `http://127.0.0.1:{port}/mcp` 로 등록한다. 위 표의 `Host` 확인(3)이 포트를 가리지 않으므로 서버 쪽 포트를 다르게 잡아도(`RemoteForward 47901 127.0.0.1:{port}`) 된다. 서버의 IP·이름으로 접속하면 403 이다.
   - 터널을 열면 그 서버의 다른 사용자도 그 포트에 닿는다(토큰은 여전히 필요). DariTerm 은 터널로 온 요청과 이 PC 안의 요청을 구별하지 못한다.
 

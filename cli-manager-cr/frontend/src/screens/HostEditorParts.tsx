@@ -4,6 +4,7 @@ import type { Forward } from '../ipc/types';
 import { BAUD_RATES, PROXY_DEFAULT_PORT, type JumpDirect, type ProxyType, type SerialEnter, type SerialFlow, type SerialOpts, type SerialParity } from '../lib/hostForm';
 import { Field, Segmented, Switch } from '../ui/Controls';
 import { t } from '../i18n';
+import { mcpPortInput } from './HostEditorAi';
 
 export const newForward = (): Forward => ({
   id: crypto.randomUUID(),
@@ -20,6 +21,7 @@ export function ForwardsTable({ rows, onChange }: { rows: Forward[]; onChange: (
   return (
     <>
       <div className="notice info">{t('fwd.help')}</div>
+      <div className="notice info" data-testid="fwd-help-ai">{t('fwd.helpAi')}</div>
       <table className="fwd-table" style={{ width: '100%', borderCollapse: 'separate', borderSpacing: '0 6px' }}>
         <thead>
           <tr className="faint small" style={{ textAlign: 'left' }}>
@@ -32,7 +34,20 @@ export function ForwardsTable({ rows, onChange }: { rows: Forward[]; onChange: (
           </tr>
         </thead>
         <tbody>
-          {rows.map((r) => (
+          {rows.map((r) => r.mcp ? (
+            // AI 연결용 원격 포워딩(D237): 종류·수신 주소·대상은 정해져 있다. 서버 쪽 포트만 고친다(AI 연결 탭과 같은 값).
+            <tr key={r.id} data-testid="fwd-mcp-row">
+              <td><select className="input" aria-label={t('fwd.type')} value="R" disabled><option value="R">R</option></select></td>
+              <td><input className="input mono" aria-label={t('fwd.bindHost')} value="127.0.0.1" readOnly disabled /></td>
+              <td><input className="input" aria-label={t('fwd.port')} inputMode="numeric" value={r.bindPort ? String(r.bindPort) : ''} onChange={(e) => patch(r.id, { bindPort: mcpPortInput(e.target.value) })} /></td>
+              <td colSpan={2} className="faint small">{t('fwd.mcpDest')}</td>
+              <td>
+                <button type="button" className="icon-btn" aria-label={t('common.delete')} title={t('common.delete')} onClick={() => onChange(rows.filter((x) => x.id !== r.id))}>
+                  <Trash2 size={14} />
+                </button>
+              </td>
+            </tr>
+          ) : (
             <tr key={r.id}>
               <td>
                 <select className="input" aria-label={t('fwd.type')} value={r.type} onChange={(e) => patch(r.id, { type: e.target.value as Forward['type'] })}>

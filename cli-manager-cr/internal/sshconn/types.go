@@ -1,7 +1,10 @@
 // Package sshconn 은 SSH 접속(호스트 키 확인, 인증 순서, 점프 호스트, 포워딩, keepalive, 셸)을 구현한다 (spec/protocols.md §2).
 package sshconn
 
-import "time"
+import (
+	"net"
+	"time"
+)
 
 // 시간 상수 (protocols.md §2.1, §2.6).
 const (
@@ -66,4 +69,7 @@ type Forward struct {
 	BindPort int
 	DestHost string
 	DestPort int
+	// Dial 이 있으면 R 포워딩이 들어오는 연결마다 DestHost:DestPort 대신 이것으로 대상을 잇는다 (AI 연결용, D237).
+	// 대상을 그때그때 정하거나 잇지 않기로(오류) 할 수 있다. DestHost·DestPort 는 표시에만 쓴다.
+	Dial func() (net.Conn, error)
 }

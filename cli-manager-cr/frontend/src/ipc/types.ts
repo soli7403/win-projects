@@ -23,6 +23,11 @@ export interface Forward {
   bindPort: number;
   destHost: string;
   destPort: number;
+  /**
+   * 서버의 AI 도구가 이 PC 의 AI 연결(MCP)에 접속하려는 원격 포워딩 (D237, 서버 편집 > AI 연결 탭).
+   * 종류는 R 로 보고, 대상은 연결할 때 이 PC 의 AI 연결 포트로 정한다(destHost·destPort 는 쓰지 않는다).
+   */
+  mcp?: boolean;
 }
 
 /** 로그인 스크립트의 한 단계(behavior/session.md §5.1, D139). */

@@ -228,7 +228,8 @@ describe('일의 양 상한', () => {
     const t0 = performance.now();
     const changes = makeLineDiff()(a.join('\n'), b.join('\n'));
     const ms = performance.now() - t0;
-    expect(ms).toBeLessThan(8000);
+    // 상한이 없으면 분 단위로 걸린다. 다른 시험과 함께 돌 때는 느려지므로(단독 6초대 → 9초대) 판정은 넉넉히 잡는다.
+    expect(ms).toBeLessThan(30000);
     expect(apply(a.join('\n'), b.join('\n'), changes)).toBe(b.join('\n'));
   }, 60000);
 });

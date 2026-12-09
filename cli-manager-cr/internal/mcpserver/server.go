@@ -183,6 +183,16 @@ func Listen(iPort int, handler http.Handler) (*Running, error) {
 }
 
 // Port 는 듣는 포트다.
+// Stopped 는 서버가 멈췄는지다(Close 를 불렀거나 스스로 멈췄다). 멈춘 뒤에는 그 포트를 다른 프로그램이 잡을 수 있다.
+func (pRun *Running) Stopped() bool {
+	select {
+	case <-pRun.chDone:
+		return true
+	default:
+		return false
+	}
+}
+
 func (pRun *Running) Port() int {
 	return pRun.iPort
 }

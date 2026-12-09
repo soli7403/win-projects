@@ -230,6 +230,8 @@ Add forwards in Server editor > **Port forwarding**.
 | R (remote) | Connections to a port on the server go to an address on this PC's side |
 | D (dynamic) | A port on this PC becomes a SOCKS proxy (point your browser at it to reach the server's network) |
 
+- An **AI tool running on the server** needs one R forward to use DariTerm's AI connection (MCP). Do not enter that one by hand — turn it on in Server editor > **AI connection** tab (see [AI connection (MCP)](#mcp)). It then appears in this table as the "AI connection on this PC" row, where only the port on the server can be changed.
+
 - After connecting, the terminal shows one line per forward with its result.
 - Click the **`⇄ N`** button in the pane header (or right-click the pane > View port forwarding) to see the list: type, listen address, destination, state (active / failed with the reason), **connections open now** and **traffic** (↑ bytes sent · ↓ bytes received since connecting).
 - The numbers are read when the window opens. Click [Refresh] to update. [Copy] copies the list as text.
@@ -550,7 +552,28 @@ Lets AI tools such as the claude CLI **read the output of DariTerm session panes
 3. **Right-click the title bar** of the session pane you want the AI to see and turn on **Show to AI**. An `AI` mark appears in the pane header; click the mark to turn it off.
 4. Open the AI tool you registered (the claude, gemini or codex CLI) again and ask. For example: "Find the recent errors in the web-01 session in DariTerm".
 
-### Using it from an AI tool on a server you reach over SSH (reverse tunnel)
+### Using it from an AI tool on a server you connect to with DariTerm
+
+If you run an AI tool such as the claude CLI on a server you reached over SSH with DariTerm, the tool runs on the server and cannot reach DariTerm on this PC directly (DariTerm listens only on `127.0.0.1` inside this PC). It needs an **SSH remote forward (RemoteForward)** from a port on the server back to this PC, and the **AI connection** tab of the server editor turns that on in one step.
+
+1. Right-click the server in the server list > Edit > open the **AI connection** tab (SSH servers only).
+2. Turn on **Let AI tools on this server reach DariTerm**. Normally leave the port on the server as it is — change it only when that port is already in use on the server.
+3. Under **Registration command to run on the server**, pick your tool and click [Copy command] (it appears only while the AI connection on this PC is on — if it is off, turn it on in Settings > AI connection first).
+4. Reconnect with [Save and connect]. When the port forwarding notice in the terminal shows `R  127.0.0.1:47821  →  127.0.0.1:47821` without a failure mark, it is working.
+5. Paste the copied command into a terminal on that server and run it **once** (for Codex, paste it into `~/.codex/config.toml` on the server).
+6. Right-click the session's **title bar > Show to AI**, then start the AI tool on the server again and ask.
+
+- You do not need to enter anything on the Port forwarding tab. If you add the forward there with type L by mistake, it collides with the AI connection port on this PC and fails with `bind: Only one usage of each socket address…` — turning it on in the AI connection tab also converts such a row to the right values.
+- The PC side always leads to the AI connection that is on right now — if you turn the AI connection on or change its port after connecting, you do not need to reconnect. If you connect while the AI connection is off, the terminal shows one line saying "The AI connection on this PC is off", and while it is off, connections coming in from the server are not passed on to anything.
+- If you leave the port on the server empty, it is set to the AI connection port of this PC at the time you connect. If you change the AI connection port later, the port on the server changes from the next connection on, so run the registration command on the server again (if you enter the port on the server as a number, it does not change).
+- After you turn it on and save in the server editor, [Reconnect] on a window that was already open also applies it.
+- If the forward is reported as failed: the server's `sshd_config` blocks it with `AllowTcpForwarding`, or that port is already in use on the server (for example another person or another PC opened a tunnel to the same server — change the port on the server).
+- **If you open several windows (tabs) to the same server**, this forward is reported as failed from the second window on — the first window already holds that port on the server, and it keeps working as long as the first window stays connected. If you close the first window, reconnect one of the remaining ones. After a network drop and automatic reconnect it can also be reported as failed while the earlier dropped connection is still alive on the server — click [Reconnect] a little later.
+- Other users of that server can reach this port too. A token is required to connect, but the token stays in the AI tool's settings file on the server, so take care on shared servers.
+- **On a shared server, take a failed forward seriously**: if another user's program holds that port, the AI tool on the server sends the token to that program. If the terminal shows the line "The forward for the AI connection could not be set up" and you have no earlier window open to the same server, change the port on the server, create a new token in Settings > AI connection, and run the registration command again.
+- If the server's `sshd_config` has `GatewayPorts yes`, this port is also open to the network outside the server (DariTerm asks for `127.0.0.1` only, but the server ignores that). On such a server it is safer not to turn this on.
+
+### Using it from an AI tool on a server you reach with another SSH program (reverse tunnel)
 
 If you connect to a Linux server with VS Code Remote-SSH and use an AI tool such as the claude CLI on that server, the tool runs on the server and cannot reach DariTerm on this PC directly. Add a **reverse tunnel** to the SSH connection you already use, and the server's `127.0.0.1:47821` leads to DariTerm on this PC. It works the same on Windows and Mac.
 
